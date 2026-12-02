@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Student Login | IESC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}">
+</head>
+<body class="iesc-app">
+<div style="min-height:100vh;display:grid;place-items:center;padding:24px">
+<div class="iesc-card" style="width:min(420px,100%);padding:34px;text-align:center">
+<img src="{{ url_for('static', filename='logo.png') }}" style="width:130px;height:90px;object-fit:contain">
+<div class="iesc-eyebrow" style="margin-top:8px">IESC Learning Management System</div>
+<h1 class="iesc-title" style="font-size:24px">Student Login</h1>
+<p class="iesc-subtitle" style="margin-bottom:22px">Access classes, attendance, assignments and results.</p>
+{% if error %}<div style="background:#fee2e2;color:#991b1b;border-radius:9px;padding:10px;font-size:12px;margin-bottom:15px">{{ error }}</div>{% endif %}
+<form method="POST">
+<input name="username" required autofocus placeholder="Student ID / Username" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;margin-bottom:12px;font:14px Inter">
+<input type="password" name="password" required placeholder="Password" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;margin-bottom:14px;font:14px Inter">
+<button class="iesc-btn" style="width:100%;padding:12px">Sign in to Student Portal</button>
+</form>
+<a href="/" style="display:block;margin-top:18px;color:#64748b;font-size:12px;text-decoration:none">← Back to Main Page</a>
+</div></div>
+</body></html>
