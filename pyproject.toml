@@ -1,2 +1,12 @@
+[project]
+name = "fee-challan"
+version = "1.0.0"
+dependencies = [
+    "Flask",
+    "firebase-admin",
+    "gunicorn",
+    "openpyxl",
+]
+
 [tool.vercel]
 entrypoint = "app:app"
