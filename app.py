@@ -350,6 +350,7 @@ def admin_login():
                 username
             )
             session["display_name"] = user.get("name", user.get("username", username))
+            session["teacher_id"] = user.get("teacher_id", "")
 
             session["portfolio_id"] = user.get(
                 "portfolio_id",
