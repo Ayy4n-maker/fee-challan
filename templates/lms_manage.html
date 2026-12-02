@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{ module.label }} | IESC LMS</title><link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}"></head>
+<title>{{ module.label }} | IESC LMS</title><link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}">    <link rel="stylesheet" href="{{ url_for('static', filename='iesc-ui.css') }}">
+    <script defer src="{{ url_for('static', filename='iesc-ui.js') }}"></script>
+</head>
 <body class="iesc-app"><div class="iesc-shell">
 <aside class="iesc-sidebar"><div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>{{ 'Admin Portal' if is_admin else 'Staff Portal' }}</span></div></div>
 <nav class="iesc-nav"><div class="iesc-nav-label">Workspace</div><a href="{{ '/admin-lms' if is_admin else '/staff-lms' }}">🏠 <span>Dashboard</span></a>{% if not is_admin %}<a href="/faculty/classes">🎓 <span>My Classes</span></a>{% endif %}
