@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ module.label }} | IESC LMS</title><link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}"></head>
+<body class="iesc-app"><div class="iesc-shell">
+<aside class="iesc-sidebar"><div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>{{ 'Admin Portal' if is_admin else 'Staff Portal' }}</span></div></div>
+<nav class="iesc-nav"><div class="iesc-nav-label">Workspace</div><a href="{{ '/admin-lms' if is_admin else '/staff-lms' }}">🏠 <span>Dashboard</span></a>
+{% if is_admin %}<a href="/lms/manage/subjects">📚 <span>Subjects</span></a>{% endif %}
+<a href="/lms/manage/assignments">📝 <span>Assignments</span></a><a href="/lms/manage/attendance">📅 <span>Attendance</span></a><a href="/lms/manage/results">📊 <span>Results</span></a><a href="/lms/manage/materials">📖 <span>Materials</span></a><a href="/lms/manage/announcements">📢 <span>Announcements</span></a>
+<a href="{{ '/admin-logout' if is_admin else '/staff-logout' }}">🚪 <span>Logout</span></a></nav></aside>
+<main class="iesc-main"><div class="iesc-topbar"><div><div class="iesc-eyebrow">Academic Workspace</div><h1 class="iesc-title">{{ module.label }}</h1><div class="iesc-subtitle">Create and review {{ module.label|lower }} for your IESC LMS.</div></div></div>
+<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>Add {{ module.label[:-1] if module.label.endswith('s') else module.label }}</h2><p>New records are saved to the school's existing Firestore database.</p></div></div>
+{% if error %}<p style="color:#b91c1c">{{ error }}</p>{% endif %}
+<form method="post" class="iesc-form">
+<div class="iesc-grid">
+<label>Title / Record name<input name="title" required placeholder="Enter a title"></label>
+<label>Subject<input name="subject" placeholder="Subject"></label>
+{% if collection in ['assignments','attendance','results'] %}
+<label>Student (optional)<select name="student_id"><option value="">All / not specified</option>{% for s in students %}<option value="{{ s.id }}">{{ s.name }}{% if s.class_name %} — {{ s.class_name }}{% endif %}</option>{% endfor %}</select></label>
+<label>Class / Section<input name="class_name" placeholder="e.g. Class 8"></label>
+{% endif %}
+<label>Date<input type="date" name="date"></label>
+{% if collection == 'assignments' %}<label>Due date<input type="date" name="due_date"></label>{% endif %}
+{% if collection in ['attendance','assignments','results'] %}<label>Status<select name="status"><option>Published</option><option>Pending</option><option>Present</option><option>Absent</option><option>Submitted</option><option>Overdue</option></select></label>{% endif %}
+{% if collection == 'results' %}<label>Marks<input name="marks" type="number" step="any"></label><label>Maximum marks<input name="max_marks" type="number" step="any"></label>{% endif %}
+{% if collection == 'materials' %}<label>Resource URL<input name="file_url" type="url" placeholder="https://..."></label>{% endif %}
+<label style="grid-column:1/-1">Description / Message<textarea name="description" rows="3" placeholder="Add details"></textarea></label>
+</div><button class="iesc-btn" type="submit">Save {{ module.label }}</button></form></div>
+<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>Recent {{ module.label }}</h2><p>{{ records|length }} record(s)</p></div></div>
+{% if records %}<div class="iesc-table-wrap"><table class="iesc-table"><thead><tr><th>Title</th><th>Subject</th><th>Date</th><th>Status</th><th>Action</th></tr></thead><tbody>{% for r in records %}<tr><td><strong>{{ r.get('title','—') }}</strong><br><small>{{ r.get('description',r.get('message','')) }}</small>{% if r.get('file_url') %}<br><a href="{{ r.file_url }}" target="_blank" rel="noopener">Open resource</a>{% endif %}</td><td>{{ r.get('subject','—') }}</td><td>{{ r.get('date',r.get('created_at','—')) }}</td><td>{{ r.get('status','—') }}{% if r.get('marks') %}<br>{{ r.marks }} / {{ r.get('max_marks','') }}{% endif %}</td><td><form method="post" onsubmit="return confirm('Delete this record?')"><input type="hidden" name="action" value="delete"><input type="hidden" name="doc_id" value="{{ r.id }}"><button class="iesc-btn light" type="submit">Delete</button></form></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="iesc-empty">No records have been added yet.</div>{% endif %}
+</div></main></div></body></html>
