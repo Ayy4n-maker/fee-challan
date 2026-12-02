@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ section_title }} | IESC LMS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}"></head>
+<body class="iesc-app"><div class="iesc-shell"><aside class="iesc-sidebar">
+<div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>Student Portal</span></div></div>
+<nav class="iesc-nav"><div class="iesc-nav-label">Learning</div><a href="/student">🏠 <span>Dashboard</span></a><a href="/student/assignments">📝 <span>Assignments</span></a><a href="/student/attendance">📅 <span>Attendance</span></a><a href="/student/results">📊 <span>Results & Grades</span></a><a href="/student/materials">📚 <span>Study Materials</span></a><div class="iesc-nav-label">School</div><a href="/student/fees">💳 <span>Fee Status</span></a><a href="/student/profile">👤 <span>My Profile</span></a><a href="/student-logout">🚪 <span>Logout</span></a></nav>
+</aside><main class="iesc-main"><div class="iesc-topbar"><div><div class="iesc-eyebrow">Student Portal</div><h1 class="iesc-title">{{ section_title }}</h1><div class="iesc-subtitle">{{ description }}</div></div><div class="iesc-user"><div class="iesc-avatar">{{ student.get('student_name','S')[:1]|upper }}</div><div><strong>{{ student.get('student_name','Student') }}</strong><div style="font-size:10px;color:#64748b">ID {{ student.get('display_id','—') }}</div></div></div></div>
+<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>{{ section_title }}</h2><p>{{ description }}</p></div><a href="/student" class="iesc-btn light">← Dashboard</a></div>
+{% if rows %}
+<div class="iesc-table-wrap"><table class="iesc-table"><thead><tr><th>Record</th><th>Details</th><th>Status</th></tr></thead><tbody>
+{% for row in rows %}
+<tr><td><strong>{{ row.get('title', row.get('subject', row.get('category', row.get('student_name','Record')))) }}</strong></td><td>{% if row.get('description') %}{{ row.get('description') }}{% elif row.get('amount') is not none %}Rs. {{ row.get('amount') }}{% elif row.get('marks') is not none %}Marks: {{ row.get('marks') }}{% else %}{{ row.get('date', row.get('created_at','')) }}{% endif %}</td><td>{% set s=row.get('status','Published')|string|upper %}<span class="iesc-badge {% if s in ['PAID','PRESENT','SUBMITTED','PUBLISHED'] %}green{% elif s in ['OVERDUE','ABSENT','LATE','UNPAID'] %}red{% else %}blue{% endif %}">{{ row.get('status','Published') }}</span></td></tr>
+{% endfor %}</tbody></table></div>
+{% else %}<div class="iesc-empty">No records are available yet.</div>{% endif %}
+</div></main></div></body></html>
