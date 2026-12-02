@@ -973,6 +973,16 @@ def students():
     docs = get_portfolio_docs(
         "students"
     )
+    if session.get("staff_logged_in") is True:
+        teacher_id = session.get("teacher_id", "")
+        assigned_class_ids = {
+            doc.id for doc in get_portfolio_docs("classes")
+            if (doc.to_dict() or {}).get("teacher_id") == teacher_id
+        } if teacher_id else set()
+        docs = [
+            doc for doc in docs
+            if (doc.to_dict() or {}).get("class_id") in assigned_class_ids
+        ]
 
     student_list = [
 
