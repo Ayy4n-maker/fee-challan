@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, redirect, url_for, session
+from flask import Flask, render_template, request, redirect, url_for, session, g
 from datetime import date, timedelta
 import os
 import uuid
@@ -125,29 +125,31 @@ def is_doc_in_portfolio(doc_dict):
 
 
 def get_portfolio_docs(collection_name):
-    """Fetch all documents belonging to active portfolio."""
+    """Fetch portfolio documents once per collection during this request."""
 
-    db = get_firestore_db()
     pid = get_current_portfolio_id()
+    cache = getattr(g, "_portfolio_docs_cache", None)
+    if cache is None:
+        cache = {}
+        g._portfolio_docs_cache = cache
 
-    if pid == DEFAULT_PORTFOLIO_ID:
-        all_docs = db.collection(collection_name).get()
+    cache_key = (collection_name, pid)
+    if cache_key not in cache:
+        db = get_firestore_db()
 
-        return [
-            d for d in all_docs
-            if (d.to_dict() or {}).get("portfolio_id")
-            in (
-                None,
-                "",
-                DEFAULT_PORTFOLIO_ID
-            )
-        ]
+        if pid == DEFAULT_PORTFOLIO_ID:
+            all_docs = db.collection(collection_name).get()
+            cache[cache_key] = [
+                doc for doc in all_docs
+                if (doc.to_dict() or {}).get("portfolio_id")
+                in (None, "", DEFAULT_PORTFOLIO_ID)
+            ]
+        else:
+            cache[cache_key] = db.collection(collection_name).where(
+                "portfolio_id", "==", pid
+            ).get()
 
-    return db.collection(collection_name).where(
-        "portfolio_id",
-        "==",
-        pid
-    ).get()
+    return cache[cache_key]
 
 
 def get_user_by_credentials(username, password, role):
