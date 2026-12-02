@@ -3291,7 +3291,10 @@ def delete_expense(expense_id):
 # RUN APPLICATION
 # ==========================================================
 
-\n\n# ==========================================================\n# LMS PORTAL\n# ==========================================================\n# Registered after the legacy routes so the existing fee/challan\n# workflow remains unchanged while the LMS is added as a modular feature.\nfrom lms_portal import lms_bp\napp.register_blueprint(lms_bp)\n\nif __name__ == "__main__":
+\n\n# ==========================================================\n# LMS PORTAL\n# ==========================================================\n# Registered after the legacy routes so the existing fee/challan\n# workflow remains unchanged while the LMS is added as a modular feature.\nfrom lms_portal import lms_bp\napp.register_blueprint(lms_bp)
+
+# Register the existing Excel backup routes on this same Flask app.
+import backup  # noqa: F401\n\nif __name__ == "__main__":
 
     app.run(
         debug=True
