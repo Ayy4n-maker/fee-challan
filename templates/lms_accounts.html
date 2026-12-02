@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Manage Accounts | IESC LMS</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}"></head>
+<body class="iesc-app"><div class="iesc-shell"><aside class="iesc-sidebar"><div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>Admin Portal</span></div></div><nav class="iesc-nav"><div class="iesc-nav-label">Overview</div><a href="/admin-lms">🏠 <span>Dashboard</span></a><a class="active" href="/lms/accounts">👥 <span>Manage Accounts</span></a><a href="/lms/performance">📈 <span>Performance</span></a><a href="/admin">💳 <span>Fee Management</span></a><a href="/admin-logout">🚪 <span>Logout</span></a></nav></aside>
+<main class="iesc-main"><div class="iesc-topbar"><div><div class="iesc-eyebrow">Administration</div><h1 class="iesc-title">Manage Accounts</h1><div class="iesc-subtitle">Create individual Admin, Faculty and Student logins. Registration is controlled by Admin.</div></div></div>
+<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>Create an account</h2><p>Each person receives their own username and password.</p></div></div>
+{% if created %}<p style="color:#15803d;margin-bottom:12px">Account created successfully.</p>{% endif %}{% if error %}<p style="color:#b91c1c;margin-bottom:12px">{{ error }}</p>{% endif %}
+<form method="post" class="iesc-form"><div class="iesc-grid">
+<label>Account type<select name="role" required><option value="staff">Faculty / Teacher</option><option value="student">Student</option><option value="admin">Admin</option></select></label>
+<label>Full name<input name="full_name" required placeholder="Enter person's full name"></label>
+<label>Username / Email<input name="username" type="text" required placeholder="e.g. ayyan@iesc.edu.pk"></label>
+<label>Email address (optional)<input name="email" type="email" placeholder="name@iesc.edu.pk"></label>
+<label>Password<input name="password" type="password" required minlength="6" placeholder="Create a secure password"></label>
+<label>Class / Section (students only)<input name="class_name" placeholder="e.g. Class 8"></label>
+</div><button class="iesc-btn" type="submit">＋ Create Account</button></form></div>
+<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>Registered accounts</h2><p>{{ users|length }} account(s)</p></div></div>
+{% if users %}<div class="iesc-table-wrap"><table class="iesc-table"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Created</th></tr></thead><tbody>{% for u in users %}<tr><td><strong>{{ u.get('name',u.get('username','—')) }}</strong></td><td>{{ u.get('username','—') }}</td><td>{{ {'admin':'Admin','staff':'Faculty','student':'Student'}.get(u.get('role'),u.get('role','—')) }}</td><td>{{ u.get('created_at','—') }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="iesc-empty">No individual accounts found.</div>{% endif %}</div></main></div></body></html>
