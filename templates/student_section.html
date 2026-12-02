@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ section_title }} | IESC LMS</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}"></head>
+<link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}">    <link rel="stylesheet" href="{{ url_for('static', filename='iesc-ui.css') }}">
+    <script defer src="{{ url_for('static', filename='iesc-ui.js') }}"></script>
+</head>
 <body class="iesc-app"><div class="iesc-shell"><aside class="iesc-sidebar">
 <div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>Student Portal</span></div></div>
 <nav class="iesc-nav"><div class="iesc-nav-label">Learning</div><a href="/student">🏠 <span>Dashboard</span></a><a href="/student/assignments">📝 <span>Assignments</span></a><a href="/student/attendance">📅 <span>Attendance</span></a><a href="/student/results">📊 <span>Results & Grades</span></a><a href="/student/materials">📚 <span>Study Materials</span></a><div class="iesc-nav-label">School</div><a href="/student/fees">💳 <span>Fee Status</span></a><a href="/student/profile">👤 <span>My Profile</span></a><a href="/student-logout">🚪 <span>Logout</span></a></nav>
