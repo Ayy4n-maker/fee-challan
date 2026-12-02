@@ -274,6 +274,8 @@ def lms_manage(collection):
                 "created_by": session.get("username", role),
                 "created_at": date.today().isoformat(),
             }
+            if collection == "announcements":
+                record["message"] = record["description"]
             db.collection(collection).add(record)
             return redirect(url_for("lms.lms_manage", collection=collection))
 
