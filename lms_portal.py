@@ -301,3 +301,127 @@ def lms_manage(collection):
         error=error,
         is_admin=role == "admin",
     )
+
+
+# ----------------------------------------------------------
+# Admin-controlled individual accounts and performance review
+# ----------------------------------------------------------
+@lms_bp.route("/lms/accounts", methods=["GET", "POST"])
+def lms_accounts():
+    if session.get("admin_logged_in") is not True:
+        return redirect(url_for("admin_login"))
+
+    db = get_firestore_db()
+    error = None
+    if request.method == "POST":
+        role = request.form.get("role", "").strip().lower()
+        name = request.form.get("full_name", "").strip()
+        username = request.form.get("username", "").strip().lower()
+        password = request.form.get("password", "")
+        email = request.form.get("email", "").strip().lower()
+        class_name = request.form.get("class_name", "").strip()
+        if role not in ("admin", "staff", "student"):
+            error = "Choose a valid account type."
+        elif not name or not username or not password:
+            error = "Name, username/email and password are required."
+        else:
+            matches = db.collection("users").where("username", "==", username).get()
+            if any(_in_portfolio(d.to_dict() or {}) for d in matches):
+                error = "That username/email is already in use."
+            else:
+                account = {
+                    "username": username,
+                    "password": generate_password_hash(password),
+                    "role": role,
+                    "name": name,
+                    "email": email,
+                    "portfolio_id": _portfolio_id(),
+                    "school_name": session.get("school_name", "Irshad Educational Academy"),
+                    "is_active": True,
+                    "created_by": session.get("username", "admin"),
+                    "created_at": date.today().isoformat(),
+                }
+                if role == "student":
+                    student_ref = db.collection("students").document()
+                    student_ref.set({
+                        "student_name": name,
+                        "name": name,
+                        "email": email,
+                        "class_name": class_name,
+                        "portfolio_id": _portfolio_id(),
+                        "created_at": date.today().isoformat(),
+                    })
+                    account["student_id"] = student_ref.id
+                elif role == "staff":
+                    teacher_ref = db.collection("teachers").document()
+                    teacher_ref.set({
+                        "teacher_name": name,
+                        "name": name,
+                        "email": email,
+                        "portfolio_id": _portfolio_id(),
+                        "created_at": date.today().isoformat(),
+                    })
+                    account["teacher_id"] = teacher_ref.id
+                db.collection("users").add(account)
+                return redirect(url_for("lms.lms_accounts", created="1"))
+
+    users = []
+    for doc in _docs("users"):
+        u = doc.to_dict() or {}
+        u["id"] = doc.id
+        users.append(u)
+    users.sort(key=lambda u: (u.get("role", ""), u.get("name", u.get("username", "")).lower()))
+    return render_template("lms_accounts.html", users=users, error=error, created=request.args.get("created") == "1")
+
+
+@lms_bp.route("/lms/performance")
+def lms_performance():
+    if session.get("admin_logged_in") is not True:
+        return redirect(url_for("admin_login"))
+
+    students = []
+    attendance = _docs("attendance")
+    results = _docs("results")
+    assignments = _docs("assignments")
+    for doc in _docs("students"):
+        s = doc.to_dict() or {}
+        sid = doc.id
+        sa = [a for a in attendance if a.get("student_id") == sid]
+        sr = [r for r in results if r.get("student_id") == sid]
+        present = sum(1 for a in sa if str(a.get("status", "")).upper() in ("PRESENT", "P", "1", "TRUE"))
+        avg = None
+        ratios = []
+        for r in sr:
+            try:
+                marks, maximum = float(r.get("marks")), float(r.get("max_marks"))
+                if maximum > 0:
+                    ratios.append((marks / maximum) * 100)
+            except (TypeError, ValueError):
+                pass
+        if ratios:
+            avg = round(sum(ratios) / len(ratios), 1)
+        students.append({
+            "name": s.get("student_name", s.get("name", "Student")),
+            "class_name": s.get("class_name", "—"),
+            "attendance": round((present / len(sa)) * 100) if sa else None,
+            "average": avg,
+            "results_count": len(sr),
+            "assignments_count": sum(1 for a in assignments if a.get("student_id") == sid),
+        })
+
+    teachers = []
+    for doc in _docs("teachers"):
+        t = doc.to_dict() or {}
+        linked = [u.to_dict() or {} for u in get_firestore_db().collection("users").where("teacher_id", "==", doc.id).get()]
+        username = linked[0].get("username", "") if linked else ""
+        created = lambda collection: sum(1 for x in _docs(collection) if x.get("created_by") == username)
+        teachers.append({
+            "name": t.get("teacher_name", t.get("name", "Teacher")),
+            "username": username or "Account not linked",
+            "subjects": created("subjects"),
+            "assignments": created("assignments"),
+            "attendance": created("attendance"),
+            "results": created("results"),
+        })
+
+    return render_template("lms_performance.html", students=students, teachers=teachers)
