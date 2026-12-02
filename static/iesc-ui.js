@@ -6,8 +6,19 @@
   loader.setAttribute("role","status");
   loader.setAttribute("aria-live","polite");
   loader.innerHTML='<div class="iesc-loader-card"><span class="iesc-loader-mark" aria-hidden="true"></span><span>Loading IESC Portal…</span></div>';
-  function hide(){loader.classList.add("is-hidden");document.body.classList.add("iesc-page-ready");}
-  function show(){loader.classList.remove("is-hidden");}
+  var navigationTimer=null;
+  function hide(){
+    if(navigationTimer){clearTimeout(navigationTimer);navigationTimer=null;}
+    loader.classList.add("is-hidden");
+    document.body.classList.add("iesc-page-ready");
+  }
+  function show(){
+    if(navigationTimer)clearTimeout(navigationTimer);
+    navigationTimer=setTimeout(function(){
+      loader.classList.remove("is-hidden");
+      navigationTimer=null;
+    },110);
+  }
   function add(){if(document.body&&!loader.isConnected)document.body.appendChild(loader);}
   add();
   if(document.readyState==="complete")hide();
