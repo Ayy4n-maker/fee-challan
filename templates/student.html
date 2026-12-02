@@ -35,6 +35,7 @@
 <div class="iesc-card iesc-stat"><div class="icon">📅</div><div class="label">Attendance</div><div class="value">{{ attendance_rate }}%</div><div class="hint">Overall attendance</div></div>
 <div class="iesc-card iesc-stat"><div class="icon">📊</div><div class="label">Results</div><div class="value">{{ result_count }}</div><div class="hint">Published records</div></div>
 </div>
+<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>My Class</h2><p>Your registered class information.</p></div></div><p><strong>Class:</strong> {{ student.get("class_name","Not assigned") }} &nbsp; <strong>Class Code:</strong> {{ student.get("class_code","Not assigned") }}</p></div>
 <div class="iesc-card iesc-panel">
 <div class="iesc-panel-head"><div><h2>My Learning</h2><p>Your main academic areas in one place.</p></div></div>
 <div class="iesc-actions">
