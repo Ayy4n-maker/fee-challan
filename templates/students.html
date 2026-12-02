@@ -357,6 +357,12 @@ tbody tr:last-child td { border-bottom: none; }
                             ✏️ Update
                         </a>
 
+                        {% if session.get('admin_logged_in') %}
+                        <a href="/admin/student-account/{{ student.id }}" class="btn-update" style="background:#059669;">
+                            🎓 LMS Login
+                        </a>
+                        {% endif %}
+
                         <form action="/students/delete/{{ student.id }}" method="POST">
                             <button
                                 type="submit"
