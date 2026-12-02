@@ -282,6 +282,12 @@ def lms_manage(collection):
 
     db = get_firestore_db()
     error = None
+    classes = []
+    if is_staff:
+        for class_doc in _staff_classes():
+            class_row = class_doc.to_dict() or {}
+            class_row["id"] = class_doc.id
+            classes.append(class_row)
     if request.method == "POST":
         action = request.form.get("action", "create")
         if action == "delete":
@@ -294,13 +300,22 @@ def lms_manage(collection):
             return redirect(url_for("lms.lms_manage", collection=collection))
 
         title = request.form.get("title", "").strip()
+        selected_class_id = request.form.get("class_id", "").strip()
+        selected_student_id = request.form.get("student_id", "").strip()
         if not title:
             error = "Please enter a title or record name."
+        elif is_staff and collection in ("assignments", "attendance", "results") and selected_class_id not in _staff_class_ids():
+            error = "Choose one of your assigned classes."
+        elif is_staff and selected_student_id and selected_student_id not in _staff_student_ids():
+            error = "You can only select students in your assigned classes."
+        elif is_staff and selected_student_id and not any(d.id == selected_student_id and (d.to_dict() or {}).get("class_id") == selected_class_id for d in _staff_students()):
+            error = "The selected student does not belong to that class."
         else:
             record = {
                 "title": title,
                 "subject": request.form.get("subject", "").strip(),
-                "student_id": request.form.get("student_id", "").strip(),
+                "student_id": selected_student_id,
+                "class_id": selected_class_id,
                 "class_name": request.form.get("class_name", "").strip(),
                 "description": request.form.get("description", "").strip(),
                 "date": request.form.get("date", "").strip() or date.today().isoformat(),
