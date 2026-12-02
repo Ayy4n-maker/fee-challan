@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Student Portal | IESC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}">
+</head>
+<body class="iesc-app">
+<div class="iesc-shell">
+<aside class="iesc-sidebar">
+<div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>Student Portal</span></div></div>
+<nav class="iesc-nav">
+<div class="iesc-nav-label">Learning</div>
+<a class="active" href="/student">🏠 <span>Dashboard</span></a>
+<a href="/student/assignments">📝 <span>Assignments</span></a>
+<a href="/student/attendance">📅 <span>Attendance</span></a>
+<a href="/student/results">📊 <span>Results & Grades</span></a>
+<a href="/student/materials">📚 <span>Study Materials</span></a>
+<div class="iesc-nav-label">School</div>
+<a href="/student/fees">💳 <span>Fee Status</span></a>
+<a href="/student/profile">👤 <span>My Profile</span></a>
+<a href="/student-logout">🚪 <span>Logout</span></a>
+</nav>
+</aside>
+<main class="iesc-main">
+<div class="iesc-topbar">
+<div><div class="iesc-eyebrow">Student Portal</div><h1 class="iesc-title">Good day, {{ student.get('student_name','Student') }}</h1><div class="iesc-subtitle">{{ current_school_name }} · Academic Session 2026–2027</div></div>
+<div class="iesc-user"><div class="iesc-avatar">{{ student.get('student_name','S')[:1]|upper }}</div><div><strong>{{ student.get('student_name','Student') }}</strong><div style="font-size:10px;color:#64748b">Student ID {{ student.get('display_id', student.get('serial_id','—')) }}</div></div></div>
+</div>
+<div class="iesc-grid">
+<div class="iesc-card iesc-stat"><div class="icon">📚</div><div class="label">Subjects</div><div class="value">{{ subjects_count }}</div><div class="hint">Your enrolled subjects</div></div>
+<div class="iesc-card iesc-stat"><div class="icon">📝</div><div class="label">Assignments</div><div class="value">{{ assignment_count }}</div><div class="hint">Currently available</div></div>
+<div class="iesc-card iesc-stat"><div class="icon">📅</div><div class="label">Attendance</div><div class="value">{{ attendance_rate }}%</div><div class="hint">Overall attendance</div></div>
+<div class="iesc-card iesc-stat"><div class="icon">📊</div><div class="label">Results</div><div class="value">{{ result_count }}</div><div class="hint">Published records</div></div>
+</div>
+<div class="iesc-card iesc-panel">
+<div class="iesc-panel-head"><div><h2>My Learning</h2><p>Your main academic areas in one place.</p></div></div>
+<div class="iesc-actions">
+<a class="iesc-action" href="/student/assignments"><div class="action-icon">📝</div><div><strong>Assignments</strong><span>View pending and submitted work</span></div></a>
+<a class="iesc-action" href="/student/attendance"><div class="action-icon">📅</div><div><strong>Attendance</strong><span>Review your attendance record</span></div></a>
+<a class="iesc-action" href="/student/results"><div class="action-icon">📊</div><div><strong>Results & Grades</strong><span>Check published academic results</span></div></a>
+<a class="iesc-action" href="/student/materials"><div class="action-icon">📚</div><div><strong>Study Materials</strong><span>Access teacher-provided resources</span></div></a>
+<a class="iesc-action" href="/student/fees"><div class="action-icon">💳</div><div><strong>Fee Status</strong><span>View your fee and payment status</span></div></a>
+<a class="iesc-action" href="/student/profile"><div class="action-icon">👤</div><div><strong>My Profile</strong><span>View your student information</span></div></a>
+</div>
+</div>
+<div class="iesc-card iesc-panel">
+<div class="iesc-panel-head"><div><h2>Latest Announcements</h2><p>Important updates from your school.</p></div></div>
+{% if announcements %}
+<div class="iesc-table-wrap"><table class="iesc-table"><thead><tr><th>Announcement</th><th>Date</th></tr></thead><tbody>{% for a in announcements[:5] %}<tr><td><strong>{{ a.get('title','Announcement') }}</strong><br><span style="color:#64748b">{{ a.get('message','') }}</span></td><td>{{ a.get('date',a.get('created_at','')) }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<div class="iesc-empty">No announcements have been published yet.</div>{% endif %}
+</div>
+</main></div>
+</body></html>
