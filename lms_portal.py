@@ -1,0 +1,184 @@
+from flask import Blueprint, render_template, request, redirect, url_for, session
+from datetime import date
+from werkzeug.security import generate_password_hash
+from firebase_config import get_firestore_db
+
+# LMS is deliberately separated from the legacy fee routes so the existing
+# challan/payment workflow remains intact while new learning features grow.
+lms_bp = Blueprint("lms", __name__)
+
+def _portfolio_id():
+    return session.get("portfolio_id", "default_portfolio")
+
+def _in_portfolio(data):
+    pid = _portfolio_id()
+    dp = (data or {}).get("portfolio_id")
+    return dp in (None, "", "default_portfolio") if pid == "default_portfolio" else dp == pid
+
+def _docs(collection):
+    db = get_firestore_db()
+    return [d for d in db.collection(collection).get() if _in_portfolio(d.to_dict() or {})]
+
+def _student_user():
+    if session.get("student_logged_in") is not True:
+        return None
+    return session.get("student_user")
+
+def _student_record():
+    u = _student_user()
+    if not u:
+        return None
+    sid = u.get("student_id")
+    if sid:
+        doc = get_firestore_db().collection("students").document(sid).get()
+        if doc.exists and _in_portfolio(doc.to_dict() or {}):
+            d = doc.to_dict() or {}
+            d["id"] = doc.id
+            serial = d.get("serial_id")
+            try:
+                d["display_id"] = "%03d" % int(serial)
+            except (ValueError,TypeError):
+                d["display_id"] = str(serial or doc.id[:8]).upper()
+            return d
+    return None
+
+def _student_required(view):
+    from functools import wraps
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not _student_user():
+            return redirect(url_for("lms.student_login"))
+        return view(*args, **kwargs)
+    return wrapped
+
+@lms_bp.route("/student-login", methods=["GET","POST"])
+def student_login():
+    if request.method == "POST":
+        username = request.form.get("username","").strip().lower()
+        password = request.form.get("password","")
+        db = get_firestore_db()
+        try:
+            users = db.collection("users").where("role","==","student").get()
+            for doc in users:
+                u = doc.to_dict() or {}
+                if not _in_portfolio(u):
+                    continue
+                if u.get("username","").strip().lower() == username:
+                    stored = u.get("password","")
+                    from werkzeug.security import check_password_hash
+                    ok = False
+                    try: ok = check_password_hash(stored,password)
+                    except (ValueError,TypeError): pass
+                    if not ok and stored == password:
+                        ok = True
+                        doc.reference.update({"password": generate_password_hash(password)})
+                    if ok:
+                        u["id"] = doc.id
+                        session.clear()
+                        session["student_logged_in"] = True
+                        session["student_user"] = u
+                        session["portfolio_id"] = u.get("portfolio_id","default_portfolio")
+                        session["school_name"] = u.get("school_name","Irshad Educational Academy")
+                        return redirect(url_for("lms.student_dashboard"))
+        except Exception as exc:
+            print(f"Student login lookup error: {exc}")
+        return render_template("student_login.html", error="Invalid Student ID/username or password.")
+    return render_template("student_login.html")
+
+@lms_bp.route("/student-logout")
+def student_logout():
+    session.clear()
+    return redirect(url_for("home"))
+
+@lms_bp.route("/student")
+@_student_required
+def student_dashboard():
+    student = _student_record() or {}
+    assignments = _docs("assignments")
+    results = _docs("results")
+    announcements = _docs("announcements")
+    attendance = _docs("attendance")
+    subjects = _docs("subjects")
+    student_id = student.get("id")
+    if student_id:
+        assignments = [d for d in assignments if not d.get("student_id") or d.get("student_id") == student_id]
+        results = [d for d in results if not d.get("student_id") or d.get("student_id") == student_id]
+        attendance = [d for d in attendance if not d.get("student_id") or d.get("student_id") == student_id]
+    attendance_rate = 0
+    if attendance:
+        present = sum(1 for a in attendance if str(a.get("status","")).upper() in ("PRESENT","P","1","TRUE"))
+        attendance_rate = round((present / len(attendance)) * 100)
+    return render_template("student.html", student=student, current_school_name=session.get("school_name","Irshad Educational Academy"), subjects_count=len(subjects), assignment_count=len(assignments), result_count=len(results), attendance_rate=attendance_rate, announcements=announcements)
+
+def _simple_student_list(collection, title, description):
+    student = _student_record() or {}
+    student_id = student.get("id")
+    rows = _docs(collection)
+    if student_id:
+        rows = [d for d in rows if not d.get("student_id") or d.get("student_id") == student_id]
+    return render_template("student_section.html", section_title=title, description=description, rows=rows, collection=collection, student=student)
+
+@lms_bp.route("/student/assignments")
+@_student_required
+def student_assignments():
+    return _simple_student_list("assignments","Assignments","Track homework, coursework and submission status.")
+
+@lms_bp.route("/student/attendance")
+@_student_required
+def student_attendance():
+    return _simple_student_list("attendance","Attendance","Review your daily attendance record.")
+
+@lms_bp.route("/student/results")
+@_student_required
+def student_results():
+    return _simple_student_list("results","Results & Grades","Review published marks, grades and academic performance.")
+
+@lms_bp.route("/student/materials")
+@_student_required
+def student_materials():
+    return _simple_student_list("materials","Study Materials","Access notes, files and learning resources shared by staff.")
+
+@lms_bp.route("/student/fees")
+@_student_required
+def student_fees():
+    student = _student_record() or {}
+    rows = _docs("fee_payments")
+    if student.get("id"):
+        rows = [d for d in rows if d.get("student_id") == student.get("id") or str(d.get("student_display_id","")).zfill(3) == str(student.get("display_id","")).zfill(3)]
+    return render_template("student_section.html", section_title="Fee Status", description="Your existing IESC fee records are now available inside the LMS.", rows=rows, collection="fee_payments", student=student)
+
+@lms_bp.route("/student/profile")
+@_student_required
+def student_profile():
+    return render_template("student_section.html", section_title="My Profile", description="Your student information.", rows=[_student_record() or {}], collection="profile", student=_student_record() or {})
+
+@lms_bp.route("/admin/student-account/<student_id>", methods=["GET","POST"])
+def student_account(student_id):
+    if session.get("admin_logged_in") is not True:
+        return redirect(url_for("admin_login"))
+    db = get_firestore_db()
+    ref = db.collection("students").document(student_id)
+    doc = ref.get()
+    if not doc.exists or not _in_portfolio(doc.to_dict() or {}):
+        return "Student not found",404
+    student = doc.to_dict() or {}
+    serial = student.get("serial_id")
+    display_id = "%03d" % int(serial) if str(serial).isdigit() else student_id[:8].upper()
+    if request.method == "POST":
+        username = request.form.get("username","").strip()
+        password = request.form.get("password","").strip()
+        if not username or not password:
+            return render_template("student_account.html", student=student, display_id=display_id, error="Username and password are required.")
+        existing = db.collection("users").where("username","==",username).get()
+        for udoc in existing:
+            if udoc.id != student_id and (udoc.to_dict() or {}).get("role") == "student":
+                return render_template("student_account.html", student=student, display_id=display_id, error="That username is already in use.")
+        account = {"username":username,"password":generate_password_hash(password),"role":"student","student_id":student_id,"portfolio_id":student.get("portfolio_id",_portfolio_id()),"school_name":session.get("school_name","Irshad Educational Academy"),"updated_at":date.today().isoformat()}
+        users = db.collection("users").where("student_id","==",student_id).get()
+        if users: users[0].reference.update(account)
+        else: db.collection("users").add(account)
+        return redirect(url_for("admin"))
+    existing = db.collection("users").where("student_id","==",student_id).get()
+    current_username = (existing[0].to_dict() or {}).get("username","") if existing else ""
+    return render_template("student_account.html", student=student, display_id=display_id, current_username=current_username)
+
