@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Classes | IESC Faculty Portal</title><link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}"></head>
+<body class="iesc-app"><div class="iesc-shell">
+<aside class="iesc-sidebar"><div class="iesc-brand"><div><strong>IESC LMS</strong><span>Faculty Portal</span></div></div>
+<nav class="iesc-nav"><a href="/staff-lms">🏠 <span>Dashboard</span></a><a class="active" href="/faculty/classes">🎓 <span>My Classes & Students</span></a><a href="/lms/manage/attendance">📅 <span>Attendance</span></a><a href="/lms/manage/assignments">📝 <span>Assignments</span></a><a href="/lms/manage/results">📊 <span>Marks & Results</span></a><a href="/staff-logout">🚪 <span>Logout</span></a></nav></aside>
+<main class="iesc-main"><div class="iesc-topbar"><div><div class="iesc-eyebrow">Faculty Portal</div><h1 class="iesc-title">My Classes & Students</h1><div class="iesc-subtitle">Welcome, {{ teacher_name }}. Only classes assigned to your faculty account appear here.</div></div></div>
+{% if classes %}{% for c in classes %}<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>{{ c.class_name }}</h2><p>Class code: <strong>{{ c.class_code }}</strong> · {{ c.students|length }} student(s)</p></div></div>
+{% if c.students %}<div class="iesc-table-wrap"><table class="iesc-table"><thead><tr><th>Student</th><th>Student ID</th></tr></thead><tbody>{% for s in c.students %}<tr><td>{{ s.name }}</td><td>{{ s.id[:8]|upper }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="iesc-empty">No students are assigned to this class yet.</div>{% endif %}</div>{% endfor %}
+{% else %}<div class="iesc-card iesc-panel"><div class="iesc-empty">No classes are assigned to this faculty account yet. Please contact the Admin.</div></div>{% endif %}
+</main></div></body></html>
