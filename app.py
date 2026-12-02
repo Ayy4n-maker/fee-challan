@@ -892,6 +892,7 @@ def staff_login():
                 "username",
                 username
             )
+            session["display_name"] = user.get("name", user.get("username", username))
 
             session["portfolio_id"] = user.get(
                 "portfolio_id",
