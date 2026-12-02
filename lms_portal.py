@@ -374,6 +374,106 @@ def lms_accounts():
     return render_template("lms_accounts.html", users=users, error=error, created=request.args.get("created") == "1")
 
 
+
+# ----------------------------------------------------------
+# Class and teacher allocation (admin controlled)
+# ----------------------------------------------------------
+@lms_bp.route("/lms/classes", methods=["GET", "POST"])
+def lms_classes():
+    if session.get("admin_logged_in") is not True:
+        return redirect(url_for("admin_login"))
+
+    db = get_firestore_db()
+    error = None
+    if request.method == "POST":
+        action = request.form.get("action", "create_class")
+        if action == "create_class":
+            class_name = request.form.get("class_name", "").strip()
+            class_code = request.form.get("class_code", "").strip().upper()
+            if not class_name or not class_code:
+                error = "Enter both a class name and a unique class code."
+            else:
+                existing = [d.to_dict() or {} for d in _docs("classes")]
+                if any(str(c.get("class_code", "")).upper() == class_code for c in existing):
+                    error = "That class code is already in use."
+                else:
+                    db.collection("classes").add({
+                        "class_name": class_name,
+                        "name": class_name,
+                        "class_code": class_code,
+                        "teacher_id": "",
+                        "teacher_name": "",
+                        "portfolio_id": _portfolio_id(),
+                        "created_by": session.get("username", "admin"),
+                        "created_at": date.today().isoformat(),
+                    })
+                    return redirect(url_for("lms.lms_classes", saved="class"))
+
+        elif action == "assign_teacher":
+            class_id = request.form.get("class_id", "").strip()
+            teacher_id = request.form.get("teacher_id", "").strip()
+            class_ref = db.collection("classes").document(class_id)
+            class_doc = class_ref.get()
+            if not class_doc.exists or not _in_portfolio(class_doc.to_dict() or {}):
+                error = "Class not found."
+            else:
+                teacher_name = ""
+                if teacher_id:
+                    teacher_ref = db.collection("teachers").document(teacher_id)
+                    teacher_doc = teacher_ref.get()
+                    if not teacher_doc.exists or not _in_portfolio(teacher_doc.to_dict() or {}):
+                        error = "Select a valid faculty member."
+                    else:
+                        teacher_data = teacher_doc.to_dict() or {}
+                        teacher_name = teacher_data.get("teacher_name", teacher_data.get("name", "Teacher"))
+                if not error:
+                    class_ref.update({"teacher_id": teacher_id, "teacher_name": teacher_name})
+                    return redirect(url_for("lms.lms_classes", saved="teacher"))
+
+        elif action == "assign_student":
+            student_id = request.form.get("student_id", "").strip()
+            class_id = request.form.get("class_id", "").strip()
+            student_ref = db.collection("students").document(student_id)
+            student_doc = student_ref.get()
+            class_ref = db.collection("classes").document(class_id)
+            class_doc = class_ref.get()
+            if not student_doc.exists or not _in_portfolio(student_doc.to_dict() or {}):
+                error = "Student not found."
+            elif not class_doc.exists or not _in_portfolio(class_doc.to_dict() or {}):
+                error = "Select a valid class."
+            else:
+                class_data = class_doc.to_dict() or {}
+                student_ref.update({
+                    "class_name": class_data.get("class_name", class_data.get("name", "")),
+                    "class_code": class_data.get("class_code", ""),
+                    "class_id": class_id,
+                })
+                return redirect(url_for("lms.lms_classes", saved="student"))
+
+    classes = []
+    for doc in _docs("classes"):
+        row = doc.to_dict() or {}
+        row["id"] = doc.id
+        row["student_count"] = sum(1 for s in _docs("students") if s.get("class_id") == doc.id or (s.get("class_code") == row.get("class_code") and row.get("class_code")))
+        classes.append(row)
+
+    teachers = []
+    for doc in _docs("teachers"):
+        row = doc.to_dict() or {}
+        row["id"] = doc.id
+        teachers.append(row)
+
+    students = []
+    for doc in _docs("students"):
+        row = doc.to_dict() or {}
+        row["id"] = doc.id
+        row["student_name"] = row.get("student_name", row.get("name", "Student"))
+        students.append(row)
+
+    return render_template("lms_classes.html", classes=classes, teachers=teachers, students=students,
+                           error=error, saved=request.args.get("saved", ""))
+
+
 @lms_bp.route("/lms/performance")
 def lms_performance():
     if session.get("admin_logged_in") is not True:
