@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>IESC — Staff Portal</title>
+    <title>IESC — Faculty Portal</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
@@ -171,7 +171,7 @@
 
 <body>
 
-<a href="{{ url_for('staff_logout') }}" class="logout-button"
+<a href="{{ url_for('faculty_logout') }}" class="logout-button"
    onclick="return confirm('Are you sure you want to logout?');">
     🚪 Logout
 </a>
@@ -182,13 +182,13 @@
          alt="IESC Logo" class="logo">
 
     <div class="school-name">{{ current_school_name }}</div>
-    <div class="subtitle">Staff Portal — Fee Management System</div>
+    <div class="subtitle">Faculty Portal — Fee Management System</div>
 
     <div class="user-badge">👤 Logged in as: {{ current_username }}</div>
 
     <div class="menu">
 
-        <a href="/staff-lms" class="green"><span class="icon">🎓</span>Open LMS Teaching Workspace</a>
+        <a href="/faculty-lms" class="green"><span class="icon">🎓</span>Open LMS Teaching Workspace</a>
 
         <a href="/generate-challan">
             <span class="icon">🖨️</span>
