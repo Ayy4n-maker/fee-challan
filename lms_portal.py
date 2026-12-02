@@ -220,7 +220,7 @@ def student_account(student_id):
 # Academic workspace: create and review LMS records.
 # ----------------------------------------------------------
 _LMS_MODULES = {
-    "subjects": {"label": "Subjects", "roles": ("admin",)},
+    "subjects": {"label": "Subjects", "roles": ("admin", "staff")},
     "assignments": {"label": "Assignments", "roles": ("admin", "staff")},
     "attendance": {"label": "Attendance", "roles": ("admin", "staff")},
     "results": {"label": "Results & Grades", "roles": ("admin", "staff")},
