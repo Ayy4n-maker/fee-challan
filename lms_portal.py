@@ -215,3 +215,87 @@ def student_account(student_id):
     current_username = (existing[0].to_dict() or {}).get("username","") if existing else ""
     return render_template("student_account.html", student=student, display_id=display_id, current_username=current_username)
 
+
+# ----------------------------------------------------------
+# Academic workspace: create and review LMS records.
+# ----------------------------------------------------------
+_LMS_MODULES = {
+    "subjects": {"label": "Subjects", "roles": ("admin",)},
+    "assignments": {"label": "Assignments", "roles": ("admin", "staff")},
+    "attendance": {"label": "Attendance", "roles": ("admin", "staff")},
+    "results": {"label": "Results & Grades", "roles": ("admin", "staff")},
+    "materials": {"label": "Study Materials", "roles": ("admin", "staff")},
+    "announcements": {"label": "Announcements", "roles": ("admin", "staff")},
+}
+
+@lms_bp.route("/lms/manage/<collection>", methods=["GET", "POST"])
+def lms_manage(collection):
+    module = _LMS_MODULES.get(collection)
+    if not module:
+        return "LMS module not found", 404
+
+    role = "admin" if session.get("admin_logged_in") is True else (
+        "staff" if session.get("staff_logged_in") is True else None
+    )
+    if role not in module["roles"]:
+        return redirect(url_for("admin_login" if role is None and "admin" in module["roles"] else "staff_login"))
+
+    db = get_firestore_db()
+    error = None
+    if request.method == "POST":
+        action = request.form.get("action", "create")
+        if action == "delete":
+            doc_id = request.form.get("doc_id", "").strip()
+            if doc_id:
+                ref = db.collection(collection).document(doc_id)
+                doc = ref.get()
+                if doc.exists and _in_portfolio(doc.to_dict() or {}):
+                    ref.delete()
+            return redirect(url_for("lms.lms_manage", collection=collection))
+
+        title = request.form.get("title", "").strip()
+        if not title:
+            error = "Please enter a title or record name."
+        else:
+            record = {
+                "title": title,
+                "subject": request.form.get("subject", "").strip(),
+                "student_id": request.form.get("student_id", "").strip(),
+                "class_name": request.form.get("class_name", "").strip(),
+                "description": request.form.get("description", "").strip(),
+                "date": request.form.get("date", "").strip() or date.today().isoformat(),
+                "due_date": request.form.get("due_date", "").strip(),
+                "status": request.form.get("status", "Published").strip(),
+                "marks": request.form.get("marks", "").strip(),
+                "max_marks": request.form.get("max_marks", "").strip(),
+                "file_url": request.form.get("file_url", "").strip(),
+                "message": request.form.get("message", "").strip(),
+                "portfolio_id": _portfolio_id(),
+                "created_by": session.get("username", role),
+                "created_at": date.today().isoformat(),
+            }
+            db.collection(collection).add(record)
+            return redirect(url_for("lms.lms_manage", collection=collection))
+
+    docs = _docs(collection)
+    records = []
+    for doc in docs:
+        row = doc.to_dict() or {}
+        row["id"] = doc.id
+        records.append(row)
+    records.sort(key=lambda row: str(row.get("date", row.get("created_at", ""))), reverse=True)
+    students = []
+    if collection in ("assignments", "attendance", "results"):
+        for doc in _docs("students"):
+            student = doc.to_dict() or {}
+            students.append({"id": doc.id, "name": student.get("student_name", "Student"), "class_name": student.get("class_name", "")})
+
+    return render_template(
+        "lms_manage.html",
+        module=module,
+        collection=collection,
+        records=records,
+        students=students,
+        error=error,
+        is_admin=role == "admin",
+    )
