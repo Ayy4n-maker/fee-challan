@@ -320,6 +320,8 @@ def lms_manage(collection):
             return redirect(url_for("lms.lms_manage", collection=collection))
 
     docs = _docs(collection)
+    if is_staff:
+        docs = [doc for doc in docs if _staff_record_visible(doc.to_dict() or {}, collection)]
     records = []
     for doc in docs:
         row = doc.to_dict() or {}
@@ -328,9 +330,10 @@ def lms_manage(collection):
     records.sort(key=lambda row: str(row.get("date", row.get("created_at", ""))), reverse=True)
     students = []
     if collection in ("assignments", "attendance", "results"):
-        for doc in _docs("students"):
+        source_students = _staff_students() if is_staff else _docs("students")
+        for doc in source_students:
             student = doc.to_dict() or {}
-            students.append({"id": doc.id, "name": student.get("student_name", "Student"), "class_name": student.get("class_name", "")})
+            students.append({"id": doc.id, "name": student.get("student_name", student.get("name", "Student")), "class_name": student.get("class_name", "")})
 
     return render_template(
         "lms_manage.html",
