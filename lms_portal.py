@@ -127,14 +127,17 @@ def staff_lms():
 def faculty_classes():
     classes = []
     student_docs = _staff_students()
+    students_by_class = {}
+    for sd in student_docs:
+        student = sd.to_dict() or {}
+        students_by_class.setdefault(student.get("class_id"), []).append({
+            "name": student.get("student_name", student.get("name", "Student")),
+            "id": sd.id,
+        })
     for doc in _staff_classes():
         row = doc.to_dict() or {}
         row["id"] = doc.id
-        row["students"] = []
-        for sd in student_docs:
-            student = sd.to_dict() or {}
-            if student.get("class_id") == doc.id:
-                row["students"].append({"name": student.get("student_name", student.get("name", "Student")), "id": sd.id})
+        row["students"] = students_by_class.get(doc.id, [])
         classes.append(row)
     return render_template("faculty_classes.html", classes=classes, teacher_name=session.get("display_name", "Faculty"))
 
@@ -526,10 +529,23 @@ def lms_classes():
                 return redirect(url_for("lms.lms_classes", saved="student"))
 
     classes = []
+    all_students = _docs("students")
+    student_counts = {}
+    for student in all_students:
+        class_id = student.get("class_id")
+        if class_id:
+            student_counts[class_id] = student_counts.get(class_id, 0) + 1
+    class_codes = {}
+    for student in all_students:
+        class_code = student.get("class_code")
+        if class_code:
+            class_codes[class_code] = class_codes.get(class_code, 0) + 1
     for doc in _docs("classes"):
         row = doc.to_dict() or {}
         row["id"] = doc.id
-        row["student_count"] = sum(1 for s in _docs("students") if s.get("class_id") == doc.id or (s.get("class_code") == row.get("class_code") and row.get("class_code")))
+        row["student_count"] = student_counts.get(doc.id, 0)
+        if not row["student_count"] and row.get("class_code"):
+            row["student_count"] = class_codes.get(row["class_code"], 0)
         classes.append(row)
 
     teachers = []
@@ -554,49 +570,81 @@ def lms_performance():
     if session.get("admin_logged_in") is not True:
         return redirect(url_for("admin_login"))
 
+    # Build per-student and per-teacher aggregates in one pass through each
+    # collection instead of rescanning every record for every person.
+    attendance_by_student = {}
+    for record in _docs("attendance"):
+        sid = record.get("student_id")
+        if sid:
+            item = attendance_by_student.setdefault(sid, {"total": 0, "present": 0})
+            item["total"] += 1
+            if str(record.get("status", "")).upper() in ("PRESENT", "P", "1", "TRUE"):
+                item["present"] += 1
+
+    results_by_student = {}
+    for record in _docs("results"):
+        sid = record.get("student_id")
+        if not sid:
+            continue
+        item = results_by_student.setdefault(sid, {"count": 0, "percentages": []})
+        item["count"] += 1
+        try:
+            marks, maximum = float(record.get("marks")), float(record.get("max_marks"))
+            if maximum > 0:
+                item["percentages"].append((marks / maximum) * 100)
+        except (TypeError, ValueError):
+            pass
+
+    assignments_by_student = {}
+    for record in _docs("assignments"):
+        sid = record.get("student_id")
+        if sid:
+            assignments_by_student[sid] = assignments_by_student.get(sid, 0) + 1
+
     students = []
-    attendance = _docs("attendance")
-    results = _docs("results")
-    assignments = _docs("assignments")
     for doc in _docs("students"):
         s = doc.to_dict() or {}
         sid = doc.id
-        sa = [a for a in attendance if a.get("student_id") == sid]
-        sr = [r for r in results if r.get("student_id") == sid]
-        present = sum(1 for a in sa if str(a.get("status", "")).upper() in ("PRESENT", "P", "1", "TRUE"))
-        avg = None
-        ratios = []
-        for r in sr:
-            try:
-                marks, maximum = float(r.get("marks")), float(r.get("max_marks"))
-                if maximum > 0:
-                    ratios.append((marks / maximum) * 100)
-            except (TypeError, ValueError):
-                pass
-        if ratios:
-            avg = round(sum(ratios) / len(ratios), 1)
+        a = attendance_by_student.get(sid, {"total": 0, "present": 0})
+        result = results_by_student.get(sid, {"count": 0, "percentages": []})
+        percentages = result["percentages"]
         students.append({
             "name": s.get("student_name", s.get("name", "Student")),
             "class_name": s.get("class_name", "—"),
-            "attendance": round((present / len(sa)) * 100) if sa else None,
-            "average": avg,
-            "results_count": len(sr),
-            "assignments_count": sum(1 for a in assignments if a.get("student_id") == sid),
+            "attendance": round((a["present"] / a["total"]) * 100) if a["total"] else None,
+            "average": round(sum(percentages) / len(percentages), 1) if percentages else None,
+            "results_count": result["count"],
+            "assignments_count": assignments_by_student.get(sid, 0),
         })
+
+    users_by_teacher = {}
+    for user_doc in _docs("users"):
+        user = user_doc.to_dict() or {}
+        teacher_id = user.get("teacher_id")
+        if teacher_id and user.get("role") in ("staff", "teacher"):
+            users_by_teacher[teacher_id] = user
+
+    created_counts = {}
+    for collection in ("subjects", "assignments", "attendance", "results"):
+        counts = {}
+        for record in _docs(collection):
+            creator = record.get("created_by")
+            if creator:
+                counts[creator] = counts.get(creator, 0) + 1
+        created_counts[collection] = counts
 
     teachers = []
     for doc in _docs("teachers"):
         t = doc.to_dict() or {}
-        linked = [u.to_dict() or {} for u in get_firestore_db().collection("users").where("teacher_id", "==", doc.id).get()]
-        username = linked[0].get("username", "") if linked else ""
-        created = lambda collection: sum(1 for x in _docs(collection) if x.get("created_by") == username)
+        linked = users_by_teacher.get(doc.id, {})
+        username = linked.get("username", "")
         teachers.append({
             "name": t.get("teacher_name", t.get("name", "Teacher")),
             "username": username or "Account not linked",
-            "subjects": created("subjects"),
-            "assignments": created("assignments"),
-            "attendance": created("attendance"),
-            "results": created("results"),
+            "subjects": created_counts["subjects"].get(username, 0),
+            "assignments": created_counts["assignments"].get(username, 0),
+            "attendance": created_counts["attendance"].get(username, 0),
+            "results": created_counts["results"].get(username, 0),
         })
 
     return render_template("lms_performance.html", students=students, teachers=teachers)
