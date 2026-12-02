@@ -1,0 +1,11 @@
+/* Lightweight shared IESC page transitions and loading state */
+#iesc-page-loader{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:rgba(248,250,252,.96);opacity:1;visibility:visible;transition:opacity .18s ease,visibility .18s ease}
+#iesc-page-loader.is-hidden{opacity:0;visibility:hidden;pointer-events:none}
+.iesc-loader-card{display:flex;align-items:center;gap:12px;padding:16px 20px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 12px 32px rgba(30,58,138,.10);color:#1e3a8a;font:600 13px Inter,Arial,sans-serif}
+.iesc-loader-mark{width:25px;height:25px;border:3px solid #dbeafe;border-top-color:#2563eb;border-radius:50%;animation:iesc-spin .75s linear infinite}
+@keyframes iesc-spin{to{transform:rotate(360deg)}}
+body.iesc-page-ready .iesc-shell,body.iesc-page-ready .container,body.iesc-page-ready .header-card{animation:iesc-enter .22s ease-out both}
+@keyframes iesc-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+a,button,input,select,textarea{transition-duration:.15s}
+button:active,.iesc-btn:active{transform:translateY(1px)}
+@media(prefers-reduced-motion:reduce){#iesc-page-loader,.iesc-loader-mark,body.iesc-page-ready .iesc-shell,body.iesc-page-ready .container,body.iesc-page-ready .header-card{animation:none!important;transition:none!important}}
