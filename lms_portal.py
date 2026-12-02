@@ -19,6 +19,31 @@ def _docs(collection):
     db = get_firestore_db()
     return [d for d in db.collection(collection).get() if _in_portfolio(d.to_dict() or {})]
 
+def _staff_classes():
+    teacher_id = session.get("teacher_id", "")
+    if not teacher_id:
+        return []
+    return [d for d in _docs("classes") if (d.to_dict() or {}).get("teacher_id") == teacher_id]
+
+def _staff_class_ids():
+    return {d.id for d in _staff_classes()}
+
+def _staff_students():
+    ids = _staff_class_ids()
+    if not ids:
+        return []
+    return [d for d in _docs("students") if (d.to_dict() or {}).get("class_id") in ids]
+
+def _staff_student_ids():
+    return {d.id for d in _staff_students()}
+
+def _staff_record_visible(row, collection):
+    if row.get("class_id"):
+        return row.get("class_id") in _staff_class_ids()
+    if row.get("student_id"):
+        return row.get("student_id") in _staff_student_ids()
+    return collection in ("subjects", "materials", "announcements") and row.get("created_by") == session.get("username")
+
 def _student_user():
     if session.get("student_logged_in") is not True:
         return None
@@ -77,12 +102,27 @@ def admin_lms():
 @lms_bp.route("/staff-lms")
 @_role_required("staff_logged_in")
 def staff_lms():
-    return render_template("lms_staff.html",
-        students=len(_docs("students")),
-        assignments=len(_docs("assignments")),
-        attendance=len(_docs("attendance")),
-        results=len(_docs("results")),
-        subjects=len(_docs("subjects")))
+    visible = lambda name: [d for d in _docs(name) if _staff_record_visible(d.to_dict() or {}, name)]
+    return render_template("lms_staff.html", students=len(_staff_student_ids()),
+        classes=len(_staff_class_ids()), assignments=len(visible("assignments")),
+        attendance=len(visible("attendance")), results=len(visible("results")),
+        subjects=len(visible("subjects")))
+
+@lms_bp.route("/faculty/classes")
+@_role_required("staff_logged_in")
+def faculty_classes():
+    classes = []
+    student_docs = _staff_students()
+    for doc in _staff_classes():
+        row = doc.to_dict() or {}
+        row["id"] = doc.id
+        row["students"] = []
+        for sd in student_docs:
+            student = sd.to_dict() or {}
+            if student.get("class_id") == doc.id:
+                row["students"].append({"name": student.get("student_name", student.get("name", "Student")), "id": sd.id})
+        classes.append(row)
+    return render_template("faculty_classes.html", classes=classes, teacher_name=session.get("display_name", "Faculty"))
 
 @lms_bp.route("/student-login", methods=["GET","POST"])
 def student_login():
