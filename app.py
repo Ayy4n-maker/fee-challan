@@ -349,6 +349,7 @@ def admin_login():
                 "username",
                 username
             )
+            session["display_name"] = user.get("name", user.get("username", username))
 
             session["portfolio_id"] = user.get(
                 "portfolio_id",
@@ -361,7 +362,7 @@ def admin_login():
             )
 
             return redirect(
-                url_for("admin")
+                url_for("lms.admin_lms")
             )
 
         return render_template(
@@ -903,7 +904,7 @@ def staff_login():
             )
 
             return redirect(
-                url_for("staff")
+                url_for("lms.staff_lms")
             )
 
         return render_template(
