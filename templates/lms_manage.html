@@ -3,7 +3,7 @@
 <title>{{ module.label }} | IESC LMS</title><link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}"></head>
 <body class="iesc-app"><div class="iesc-shell">
 <aside class="iesc-sidebar"><div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>{{ 'Admin Portal' if is_admin else 'Staff Portal' }}</span></div></div>
-<nav class="iesc-nav"><div class="iesc-nav-label">Workspace</div><a href="{{ '/admin-lms' if is_admin else '/staff-lms' }}">🏠 <span>Dashboard</span></a>
+<nav class="iesc-nav"><div class="iesc-nav-label">Workspace</div><a href="{{ '/admin-lms' if is_admin else '/staff-lms' }}">🏠 <span>Dashboard</span></a>{% if not is_admin %}<a href="/faculty/classes">🎓 <span>My Classes</span></a>{% endif %}
 {% if is_admin %}<a href="/lms/manage/subjects">📚 <span>Subjects</span></a>{% endif %}
 <a href="/lms/manage/assignments">📝 <span>Assignments</span></a><a href="/lms/manage/attendance">📅 <span>Attendance</span></a><a href="/lms/manage/results">📊 <span>Results</span></a><a href="/lms/manage/materials">📖 <span>Materials</span></a><a href="/lms/manage/announcements">📢 <span>Announcements</span></a>
 <a href="{{ '/admin-logout' if is_admin else '/staff-logout' }}">🚪 <span>Logout</span></a></nav></aside>
@@ -15,7 +15,8 @@
 <label>Title / Record name<input name="title" required placeholder="Enter a title"></label>
 <label>Subject<input name="subject" placeholder="Subject"></label>
 {% if collection in ['assignments','attendance','results'] %}
-<label>Student (optional)<select name="student_id"><option value="">All / not specified</option>{% for s in students %}<option value="{{ s.id }}">{{ s.name }}{% if s.class_name %} — {{ s.class_name }}{% endif %}</option>{% endfor %}</select></label>
+{% if not is_admin %}<label>Assigned class<select name="class_id" required><option value="">Choose your class</option>{% for c in classes %}<option value="{{ c.id }}">{{ c.class_name }} — {{ c.class_code }}</option>{% endfor %}</select></label>{% endif %}
+<label>Student (optional)<select name="student_id"><option value="">Entire class / unspecified</option>{% for s in students %}<option value="{{ s.id }}">{{ s.name }}{% if s.class_name %} — {{ s.class_name }}{% endif %}</option>{% endfor %}</select></label>
 <label>Class / Section<input name="class_name" placeholder="e.g. Class 8"></label>
 {% endif %}
 <label>Date<input type="date" name="date"></label>
