@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, session
+from flask import Blueprint, render_template, request, redirect, url_for, session, g
 from datetime import date
 from werkzeug.security import generate_password_hash
 from firebase_config import get_firestore_db
@@ -16,8 +16,22 @@ def _in_portfolio(data):
     return dp in (None, "", "default_portfolio") if pid == "default_portfolio" else dp == pid
 
 def _docs(collection):
-    db = get_firestore_db()
-    return [d for d in db.collection(collection).get() if _in_portfolio(d.to_dict() or {})]
+    # Reuse each collection read during the current request. Several dashboards
+    # and management pages need the same records more than once; fetching them
+    # repeatedly adds avoidable Firestore latency and read costs.
+    cache = getattr(g, "_lms_docs_cache", None)
+    if cache is None:
+        cache = {}
+        g._lms_docs_cache = cache
+
+    if collection not in cache:
+        db = get_firestore_db()
+        cache[collection] = [
+            doc for doc in db.collection(collection).get()
+            if _in_portfolio(doc.to_dict() or {})
+        ]
+
+    return cache[collection]
 
 def _staff_classes():
     teacher_id = session.get("teacher_id", "")
