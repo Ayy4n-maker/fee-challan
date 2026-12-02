@@ -148,10 +148,11 @@ def student_login():
         password = request.form.get("password","")
         db = get_firestore_db()
         try:
-            users = db.collection("users").where("role","==","student").get()
+            # Username lookup avoids downloading every student account at login.
+            users = db.collection("users").where("username","==",username).get()
             for doc in users:
                 u = doc.to_dict() or {}
-                if not _in_portfolio(u):
+                if u.get("role") != "student" or not _in_portfolio(u):
                     continue
                 if u.get("username","").strip().lower() == username:
                     stored = u.get("password","")
