@@ -280,6 +280,7 @@ def lms_manage(collection):
     if role not in module["roles"]:
         return redirect(url_for("admin_login" if role is None and "admin" in module["roles"] else "staff_login"))
 
+    is_staff = role == "staff"
     db = get_firestore_db()
     error = None
     classes = []
@@ -295,7 +296,8 @@ def lms_manage(collection):
             if doc_id:
                 ref = db.collection(collection).document(doc_id)
                 doc = ref.get()
-                if doc.exists and _in_portfolio(doc.to_dict() or {}):
+                row = (doc.to_dict() or {}) if doc.exists else {}
+                if doc.exists and _in_portfolio(row) and (role == "admin" or _staff_record_visible(row, collection)):
                     ref.delete()
             return redirect(url_for("lms.lms_manage", collection=collection))
 
@@ -356,6 +358,7 @@ def lms_manage(collection):
         collection=collection,
         records=records,
         students=students,
+        classes=classes,
         error=error,
         is_admin=role == "admin",
     )
