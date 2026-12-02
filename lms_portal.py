@@ -51,6 +51,39 @@ def _student_required(view):
         return view(*args, **kwargs)
     return wrapped
 
+def _role_required(role_key):
+    from functools import wraps
+    def deco(view):
+        @wraps(view)
+        def wrapped(*args, **kwargs):
+            if session.get(role_key) is not True:
+                return redirect(url_for("home"))
+            return view(*args, **kwargs)
+        return wrapped
+    return deco
+
+@lms_bp.route("/admin-lms")
+@_role_required("admin_logged_in")
+def admin_lms():
+    return render_template("lms_admin.html",
+        students=len(_docs("students")),
+        teachers=len(_docs("teachers")),
+        assignments=len(_docs("assignments")),
+        subjects=len(_docs("subjects")),
+        attendance=len(_docs("attendance")),
+        results=len(_docs("results")),
+        announcements=len(_docs("announcements")))
+
+@lms_bp.route("/staff-lms")
+@_role_required("staff_logged_in")
+def staff_lms():
+    return render_template("lms_staff.html",
+        students=len(_docs("students")),
+        assignments=len(_docs("assignments")),
+        attendance=len(_docs("attendance")),
+        results=len(_docs("results")),
+        subjects=len(_docs("subjects")))
+
 @lms_bp.route("/student-login", methods=["GET","POST"])
 def student_login():
     if request.method == "POST":
