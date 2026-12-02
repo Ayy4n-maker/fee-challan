@@ -9,3 +9,54 @@ body.iesc-page-ready .iesc-shell,body.iesc-page-ready .container,body.iesc-page-
 a,button,input,select,textarea{transition-duration:.15s}
 button:active,.iesc-btn:active{transform:translateY(1px)}
 @media(prefers-reduced-motion:reduce){#iesc-page-loader,.iesc-loader-mark,body.iesc-page-ready .iesc-shell,body.iesc-page-ready .container,body.iesc-page-ready .header-card{animation:none!important;transition:none!important}}
+
+
+/* Refined motion system: soft entrances, responsive hover feedback and focus states */
+:root{--iesc-motion-fast:180ms;--iesc-motion-normal:280ms;--iesc-ease:cubic-bezier(.2,.75,.25,1)}
+html{scroll-behavior:smooth}
+body{animation:iesc-body-in .32s var(--iesc-ease) both}
+@keyframes iesc-body-in{from{opacity:.88}to{opacity:1}}
+body.iesc-page-ready .iesc-shell,
+body.iesc-page-ready main,
+body.iesc-page-ready .container,
+body.iesc-page-ready .header-card{animation:iesc-content-in .42s var(--iesc-ease) both}
+@keyframes iesc-content-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+
+/* Cards and dashboard panels lift gently without changing their layout */
+.card,.stat-card,.dashboard-card,.summary-card,.panel,.content-card,.header-card{
+  transition:transform var(--iesc-motion-normal) var(--iesc-ease),box-shadow var(--iesc-motion-normal) var(--iesc-ease),border-color var(--iesc-motion-normal) var(--iesc-ease)
+}
+.card:hover,.stat-card:hover,.dashboard-card:hover,.summary-card:hover,.panel:hover,.content-card:hover{
+  transform:translateY(-3px);
+  box-shadow:0 12px 28px rgba(15,23,42,.09)
+}
+
+/* Interactive controls feel responsive and remain keyboard accessible */
+a,button,input,select,textarea,.iesc-btn{
+  transition:color var(--iesc-motion-fast) ease,background-color var(--iesc-motion-fast) ease,border-color var(--iesc-motion-fast) ease,box-shadow var(--iesc-motion-fast) ease,transform var(--iesc-motion-fast) var(--iesc-ease)
+}
+button:hover,.iesc-btn:hover{transform:translateY(-1px)}
+button:active,.iesc-btn:active{transform:translateY(0) scale(.985)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:3px solid rgba(59,130,246,.28);outline-offset:2px
+}
+
+/* Tables reveal cleanly; hover highlight is subtle */
+table tbody tr{transition:background-color var(--iesc-motion-fast) ease}
+table tbody tr:hover{background-color:rgba(59,130,246,.045)}
+table tbody tr{animation:iesc-row-in .3s var(--iesc-ease) both}
+@keyframes iesc-row-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+
+/* Loader fades smoothly instead of appearing abruptly */
+#iesc-page-loader{transition:opacity .28s var(--iesc-ease),visibility .28s var(--iesc-ease),backdrop-filter .28s ease;backdrop-filter:blur(3px)}
+.iesc-loader-card{animation:iesc-loader-pop .35s var(--iesc-ease) both}
+@keyframes iesc-loader-pop{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+.iesc-loader-mark{box-shadow:0 0 0 5px rgba(37,99,235,.06)}
+
+/* Keep motion light and respect accessibility preferences */
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  body,body.iesc-page-ready .iesc-shell,body.iesc-page-ready main,body.iesc-page-ready .container,body.iesc-page-ready .header-card,
+  table tbody tr,.iesc-loader-card{animation:none!important}
+  *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
+}
