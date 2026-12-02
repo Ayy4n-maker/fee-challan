@@ -62,3 +62,6 @@ body.iesc-app{
 @media(max-width:1000px){.iesc-grid{grid-template-columns:repeat(2,1fr)}.iesc-actions{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:760px){.iesc-sidebar{display:none}.iesc-main{margin-left:0;padding:18px}.iesc-mobile{display:block}.iesc-topbar{align-items:flex-start}.iesc-grid{grid-template-columns:1fr 1fr}.iesc-actions{grid-template-columns:1fr}.iesc-title{font-size:23px}}
 @media(max-width:480px){.iesc-grid{grid-template-columns:1fr}.iesc-user{display:none}}
+
+.iesc-form{display:block}.iesc-form .iesc-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 16px}.iesc-form label{display:flex;flex-direction:column;gap:6px;color:#475569;font-size:12px;font-weight:700}.iesc-form input,.iesc-form select,.iesc-form textarea{width:100%;box-sizing:border-box;padding:10px 11px;border:1px solid var(--iesc-border);border-radius:9px;background:#fff;color:var(--iesc-text);font:400 13px Inter,Arial}.iesc-form textarea{resize:vertical}.iesc-form input:focus,.iesc-form select:focus,.iesc-form textarea:focus{outline:2px solid #bfdbfe;border-color:#60a5fa}
+@media(max-width:600px){.iesc-form .iesc-grid{grid-template-columns:1fr}}
