@@ -38,7 +38,7 @@
 
 {% else %}
 <div class="iesc-card iesc-panel">
-<div class="iesc-panel-head"><div><h2>{{feature_title}}</h2><p>Manage this module without leaving the IESC LMS workspace.</p></div></div>
+<div class="iesc-panel-head"><div><h2>{{feature_title}}</h2><p>Manage this module without leaving the IESC LMS workspace.</p></div>{% if rows and (session.get('admin_logged_in') or session.get('staff_logged_in')) and feature in ['academic','subjects','timetable','submissions','notifications','messages','library','quizzes','achievements','parents','permissions','audit','portfolios'] %}<form method="post" action="/lms-plus/{{feature}}/delete-all" style="margin:0" onsubmit="return confirm('Delete ALL {{ rows|length }} records from this list? This cannot be undone.');"><button class="iesc-btn light" type="submit">🗑 Delete All</button></form>{% endif %}</div>
 {% if feature in ['academic','subjects','timetable','notifications','messages','library','quizzes','achievements','parents','permissions','portfolios'] and (session.get('admin_logged_in') or session.get('staff_logged_in')) %}
 <form method="post" action="/lms-plus/{{feature}}/save" class="plus-form" style="margin-bottom:18px">
 {% if feature=='academic' %}<label>Session / Term<input name="name" placeholder="2026-27 · Term 1" required></label><label>Status<select name="status"><option>Active</option><option>Planned</option><option>Closed</option></select></label><label>Start Date<input name="start_date" type="date"></label><label>End Date<input name="end_date" type="date"></label>
