@@ -109,3 +109,19 @@ body.iesc-app{
 @media(max-width:760px){
   .iesc-sidebar > nav a{font-size:12px}
 }
+
+
+/* Mobile LMS navigation drawer */
+.iesc-mobile-menu-button{display:none}
+.iesc-mobile-overlay{display:none}
+@media(max-width:760px){
+  .iesc-mobile-menu-button{display:flex;position:fixed;top:14px;left:14px;z-index:100002;align-items:center;justify-content:center;width:42px;height:42px;border:1px solid #dbe3ec;border-radius:12px;background:#fff;color:#172554;box-shadow:0 8px 24px rgba(30,58,138,.14);font-size:19px;cursor:pointer}
+  .iesc-sidebar{display:block;width:min(290px,86vw);transform:translateX(-105%);transition:transform .24s cubic-bezier(.2,.75,.25,1);z-index:100001;box-shadow:12px 0 35px rgba(15,23,42,.18)}
+  body.iesc-nav-open .iesc-sidebar{transform:translateX(0)}
+  .iesc-mobile-overlay{display:block;position:fixed;inset:0;background:rgba(15,23,42,.38);opacity:0;visibility:hidden;z-index:100000;transition:opacity .2s ease,visibility .2s ease}
+  body.iesc-nav-open .iesc-mobile-overlay{opacity:1;visibility:visible}
+  .iesc-main{padding-top:70px}
+  .iesc-topbar{padding-left:46px}
+}
+@media(min-width:761px){.iesc-mobile-menu-button,.iesc-mobile-overlay{display:none!important}}
+@media(prefers-reduced-motion:reduce){.iesc-sidebar,.iesc-mobile-overlay{transition:none!important}}
