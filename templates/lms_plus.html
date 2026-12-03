@@ -34,7 +34,7 @@
 
 {% elif mode=="dashboard" %}
 <div class="iesc-grid">{% for key,label,icon in [('students','Students','🎓'),('teachers','Teachers','👩‍🏫'),('classes','Classes','🏫'),('subjects','Subjects','📚'),('assignments','Assignments','📝'),('submissions','Submissions','📥'),('quizzes','Quizzes','🧠'),('materials','Library Resources','📖')] %}<div class="iesc-card iesc-stat"><div class="icon">{{icon}}</div><div class="label">{{label}}</div><div class="value">{{counts.get(key,0)}}</div><div class="hint">Current portfolio</div></div>{% endfor %}</div>
-<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>All LMS Modules</h2><p>Everything added in the expanded academic suite.</p></div></div><div class="plus-grid">{% for label,key,desc in features %}<a class="iesc-action plus-feature" href="/lms-plus/{{key}}"><div class="icon">▣</div><div><strong>{{label}}</strong><span>{{desc}}</span></div></a>{% endfor %}</div></div>
+<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>All LMS Modules</h2><p>Everything added in the expanded academic suite.</p></div></div><div class="plus-grid">{% for label,key,desc in features %}{% if key != "portfolios" or session.get("admin_logged_in") %}<a class="iesc-action plus-feature" href="/lms-plus/{{key}}"><div class="icon">▣</div><div><strong>{{label}}</strong><span>{{desc}}</span></div></a>{% endif %}{% endfor %}</div></div>
 
 {% else %}
 <div class="iesc-card iesc-panel">
