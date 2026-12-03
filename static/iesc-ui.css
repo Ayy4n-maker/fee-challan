@@ -60,3 +60,16 @@ table tbody tr{animation:iesc-row-in .3s var(--iesc-ease) both}
   table tbody tr,.iesc-loader-card{animation:none!important}
   *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
 }
+
+
+/* Performance: avoid animating every table row on large LMS datasets. */
+table tbody tr{animation:none!important}
+
+/* Fast, subtle navigation transitions. */
+::view-transition-old(root){animation:iesc-vt-out .12s ease both}
+::view-transition-new(root){animation:iesc-vt-in .16s cubic-bezier(.2,.75,.25,1) both}
+@keyframes iesc-vt-out{to{opacity:0}}
+@keyframes iesc-vt-in{from{opacity:.96;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  ::view-transition-old(root),::view-transition-new(root){animation:none!important}
+}
