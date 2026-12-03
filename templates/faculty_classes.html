@@ -25,24 +25,51 @@
 {% if classes %}
 <div class="iesc-card iesc-panel">
 <div class="iesc-panel-head"><div><h2>Current teaching class</h2><p>Your selected class becomes the working class for Attendance, Assignments and Results.</p></div></div>
-<form method="post" action="/faculty/select-class" class="iesc-form">
+<form method="post" action="/faculty/select-class" class="iesc-form" id="faculty-context-form">
 <div class="iesc-grid">
 <label>Class / Section
-<select name="class_id" required>
+<select name="class_id" id="faculty-class-select" required>
 {% for c in classes %}<option value="{{ c.id }}" {% if c.id == active_class_id %}selected{% endif %}>{{ c.class_name }} — {{ c.class_code }}</option>{% endfor %}
 </select>
 </label>
 <label>Subject
-<select name="subject" disabled>
-{% set active = classes|selectattr('id','equalto',active_class_id)|list|first %}
-{% if active and active.subjects %}
-{% for subject in active.subjects %}<option>{{ subject }}</option>{% endfor %}
-{% else %}<option>Subject allocation not configured</option>{% endif %}
-</select>
+<select name="subject" id="faculty-subject-select" required></select>
 </label>
 </div>
-<button class="iesc-btn" type="submit">✓ Use This Class</button>
+<button class="iesc-btn" type="submit">✓ Use This Class & Subject</button>
 </form>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const classSelect = document.getElementById("faculty-class-select");
+  const subjectSelect = document.getElementById("faculty-subject-select");
+  const data = {
+    {% for c in classes %}"{{ c.id }}": {{ c.subjects|tojson }},{% endfor %}
+  };
+  const selectedSubject = {{ active_subject|tojson }};
+  function updateSubjects() {
+    const subjects = data[classSelect.value] || [];
+    subjectSelect.innerHTML = "";
+    subjects.forEach(function(subject) {
+      const option = document.createElement("option");
+      option.value = subject;
+      option.textContent = subject;
+      if (subject === selectedSubject) option.selected = true;
+      subjectSelect.appendChild(option);
+    });
+    if (!subjects.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "No subject assigned";
+      subjectSelect.appendChild(option);
+      subjectSelect.disabled = true;
+    } else {
+      subjectSelect.disabled = false;
+    }
+  }
+  classSelect.addEventListener("change", updateSubjects);
+  updateSubjects();
+});
+</script>
 </div>
 
 <div class="iesc-grid" style="margin-top:18px">
