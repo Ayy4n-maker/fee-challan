@@ -773,12 +773,14 @@ def lms_classes():
     classes = []
     all_students = _docs("students")
     student_counts = {}
-    for student in all_students:
+    for student_doc in all_students:
+        student = student_doc.to_dict() or {}
         class_id = student.get("class_id")
         if class_id:
             student_counts[class_id] = student_counts.get(class_id, 0) + 1
     class_codes = {}
-    for student in all_students:
+    for student_doc in all_students:
+        student = student_doc.to_dict() or {}
         class_code = student.get("class_code")
         if class_code:
             class_codes[class_code] = class_codes.get(class_code, 0) + 1
