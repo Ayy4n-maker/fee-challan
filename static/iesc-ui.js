@@ -112,8 +112,12 @@
     }
     button.addEventListener("click",toggle);
     overlay.addEventListener("click",close);
-    // Navigation links must not be closed/intercepted here.
-    // The browser handles the link click normally; the next page recreates the drawer.
+    // Keep clicks inside the drawer isolated from any page-level handlers.
+    // In particular, do not let an ancestor handler close the drawer before
+    // the browser performs the clicked link's normal navigation.
+    sidebar.addEventListener("click",function(e){
+      if(e.target.closest("a[href]")) e.stopPropagation();
+    },true);
     document.addEventListener("keydown",function(e){
       if(e.key==="Escape"){close();return;}
       if(e.key!=="Tab" || !document.body.classList.contains("iesc-nav-open"))return;
