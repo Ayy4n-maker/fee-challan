@@ -446,6 +446,17 @@ def lms_manage(collection):
                     ref.delete()
             return redirect(url_for("lms.lms_manage", collection=collection))
 
+        if action == "delete_all":
+            visible_docs = _docs(collection)
+            if role == "staff":
+                visible_docs = [
+                    doc for doc in visible_docs
+                    if _staff_record_visible(doc.to_dict() or {}, collection)
+                ]
+            for doc in visible_docs:
+                doc.reference.delete()
+            return redirect(url_for("lms.lms_manage", collection=collection))
+
         title = request.form.get("title", "").strip()
         selected_class_id = request.form.get("class_id", "").strip()
         selected_subject = request.form.get("subject", "").strip()
@@ -646,6 +657,24 @@ def lms_classes():
     error = None
     if request.method == "POST":
         action = request.form.get("action", "create_class")
+        if action == "delete_account":
+            account_id = request.form.get("account_id", "").strip()
+            if account_id:
+                ref = db.collection("users").document(account_id)
+                doc = ref.get()
+                row = (doc.to_dict() or {}) if doc.exists else {}
+                if doc.exists and _in_portfolio(row):
+                    ref.delete()
+            return redirect(url_for("lms.lms_accounts"))
+
+        if action == "delete_all_accounts":
+            current_username = str(session.get("username", "")).strip().lower()
+            for doc in _docs("users"):
+                row = doc.to_dict() or {}
+                if str(row.get("username", "")).strip().lower() != current_username:
+                    doc.reference.delete()
+            return redirect(url_for("lms.lms_accounts"))
+
         if action == "create_class":
             class_name = request.form.get("class_name", "").strip()
             class_code = request.form.get("class_code", "").strip().upper()
