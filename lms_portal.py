@@ -145,10 +145,22 @@ def staff_lms():
 @_role_required("staff_logged_in")
 def faculty_select_class():
     class_id = request.form.get("class_id", "").strip()
+    subject = request.form.get("subject", "").strip()
     if class_id and class_id in _staff_class_ids():
         session["active_class_id"] = class_id
+        allocation = _staff_allocation_for(class_id, subject)
+        if allocation:
+            session["active_subject"] = allocation.get("subject_name", allocation.get("subject", subject))
+        else:
+            available = [
+                a.get("subject_name", a.get("subject", ""))
+                for a in _staff_allocations()
+                if a.get("class_id") == class_id
+            ]
+            session["active_subject"] = available[0] if available else ""
     else:
         session.pop("active_class_id", None)
+        session.pop("active_subject", None)
     return redirect(request.form.get("next") or url_for("lms.faculty_classes"))
 
 
