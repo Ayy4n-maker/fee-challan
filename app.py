@@ -668,6 +668,7 @@ def update_staff_credentials():
     "/register",
     methods=["GET", "POST"]
 )
+@admin_required
 def register():
 
     if request.method == "POST":
