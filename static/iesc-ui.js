@@ -76,12 +76,53 @@
     overlay.setAttribute("aria-hidden","true");
     document.body.appendChild(button);
     document.body.appendChild(overlay);
-    function close(){document.body.classList.remove("iesc-nav-open");button.setAttribute("aria-expanded","false");button.setAttribute("aria-label","Open navigation");button.innerHTML="☰";}
-    function toggle(){var open=!document.body.classList.contains("iesc-nav-open");if(open){document.body.classList.add("iesc-nav-open");button.setAttribute("aria-expanded","true");button.setAttribute("aria-label","Close navigation");button.innerHTML="×";setTimeout(function(){var first=sidebar.querySelector("a[href]");if(first)first.focus();},20);}else close();}
+
+    // Keep the current route visibly selected even when a page was opened directly.
+    var currentPath=location.pathname.replace(/\\/$/,"")||"/";
+    sidebar.querySelectorAll("a[href]").forEach(function(link){
+      try{
+        var p=new URL(link.href,location.href).pathname.replace(/\\/$/,"")||"/";
+        if(p===currentPath)link.classList.add("active");
+      }catch(_){ }
+    });
+
+    var lastFocused=null;
+    function close(){
+      document.body.classList.remove("iesc-nav-open");
+      button.setAttribute("aria-expanded","false");
+      button.setAttribute("aria-label","Open navigation");
+      button.innerHTML="☰";
+      if(lastFocused && typeof lastFocused.focus==="function"){try{lastFocused.focus();}catch(_){}}
+      lastFocused=null;
+    }
+    function open(){
+      lastFocused=document.activeElement;
+      document.body.classList.add("iesc-nav-open");
+      button.setAttribute("aria-expanded","true");
+      button.setAttribute("aria-label","Close navigation");
+      button.innerHTML="×";
+      setTimeout(function(){
+        var first=sidebar.querySelector("a[href]");
+        if(first)first.focus();
+      },20);
+    }
+    function toggle(){
+      if(document.body.classList.contains("iesc-nav-open"))close();
+      else open();
+    }
     button.addEventListener("click",toggle);
     overlay.addEventListener("click",close);
     sidebar.addEventListener("click",function(e){if(e.target.closest("a[href]"))close();});
-    document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
+    document.addEventListener("keydown",function(e){
+      if(e.key==="Escape"){close();return;}
+      if(e.key!=="Tab" || !document.body.classList.contains("iesc-nav-open"))return;
+      var focusable=Array.from(sidebar.querySelectorAll("a[href],button,input,select,textarea")).filter(function(el){return !el.disabled && el.offsetParent!==null;});
+      if(!focusable.length)return;
+      var first=focusable[0],last=focusable[focusable.length-1];
+      if(e.shiftKey && document.activeElement===first){e.preventDefault();last.focus();}
+      else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first.focus();}
+    });
+    window.addEventListener("resize",function(){if(window.innerWidth>760)close();},{passive:true});
   }
   add();
   setupMobileNav();
