@@ -896,6 +896,9 @@ def staff_login():
                 username
             )
             session["display_name"] = user.get("name", user.get("username", username))
+            # Link the logged-in faculty account to its teacher record so the
+            # LMS can resolve assigned classes and students correctly.
+            session["teacher_id"] = user.get("teacher_id", "")
 
             session["portfolio_id"] = user.get(
                 "portfolio_id",
