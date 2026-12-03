@@ -241,6 +241,7 @@ def save(feature):
     guard = _role_required()
     if guard: return guard
     if not (_admin() or _staff()): return "Permission denied", 403
+    if feature == "portfolios" and not _admin(): return "Permission denied", 403
     maps = {
       "academic": ("academic_terms", ["name","start_date","end_date","status"]),
       "subjects": ("subjects", ["name","code","description"]),
