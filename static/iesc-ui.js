@@ -63,6 +63,9 @@
   function setupMobileNav(){
     var sidebar=document.querySelector(".iesc-sidebar");
     if(!sidebar || document.querySelector(".iesc-mobile-menu-button"))return;
+    // Keep the drawer outside .iesc-shell so parent stacking/transform contexts
+    // cannot place it underneath the mobile backdrop on touch browsers.
+    if(sidebar.parentNode!==document.body)document.body.appendChild(sidebar);
     var button=document.createElement("button");
     button.type="button";
     button.className="iesc-mobile-menu-button";
