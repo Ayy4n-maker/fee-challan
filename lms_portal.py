@@ -556,6 +556,26 @@ def lms_accounts():
     db = get_firestore_db()
     error = None
     if request.method == "POST":
+        action = request.form.get("action", "create")
+
+        if action == "delete_account":
+            account_id = request.form.get("account_id", "").strip()
+            if account_id:
+                ref = db.collection("users").document(account_id)
+                doc = ref.get()
+                row = (doc.to_dict() or {}) if doc.exists else {}
+                if doc.exists and _in_portfolio(row):
+                    ref.delete()
+            return redirect(url_for("lms.lms_accounts"))
+
+        if action == "delete_all_accounts":
+            current_username = str(session.get("username", "")).strip().lower()
+            for doc in _docs("users"):
+                row = doc.to_dict() or {}
+                if str(row.get("username", "")).strip().lower() != current_username:
+                    doc.reference.delete()
+            return redirect(url_for("lms.lms_accounts"))
+
         role = request.form.get("role", "").strip().lower()
         name = request.form.get("full_name", "").strip()
         username = request.form.get("username", "").strip().lower()
@@ -657,24 +677,6 @@ def lms_classes():
     error = None
     if request.method == "POST":
         action = request.form.get("action", "create_class")
-        if action == "delete_account":
-            account_id = request.form.get("account_id", "").strip()
-            if account_id:
-                ref = db.collection("users").document(account_id)
-                doc = ref.get()
-                row = (doc.to_dict() or {}) if doc.exists else {}
-                if doc.exists and _in_portfolio(row):
-                    ref.delete()
-            return redirect(url_for("lms.lms_accounts"))
-
-        if action == "delete_all_accounts":
-            current_username = str(session.get("username", "")).strip().lower()
-            for doc in _docs("users"):
-                row = doc.to_dict() or {}
-                if str(row.get("username", "")).strip().lower() != current_username:
-                    doc.reference.delete()
-            return redirect(url_for("lms.lms_accounts"))
-
         if action == "create_class":
             class_name = request.form.get("class_name", "").strip()
             class_code = request.form.get("class_code", "").strip().upper()
