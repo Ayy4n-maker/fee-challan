@@ -339,6 +339,32 @@ _LMS_MODULES = {
     "announcements": {"label": "Announcements", "roles": ("admin", "staff")},
 }
 
+def _staff_allocations():
+    teacher_id = session.get("teacher_id", "")
+    if not teacher_id:
+        return []
+    return [
+        d.to_dict() | {"id": d.id}
+        for d in _docs("class_teachers")
+        if (d.to_dict() or {}).get("teacher_id") == teacher_id
+    ]
+
+
+def _staff_allocation_for(class_id, subject_name=""):
+    return next(
+        (
+            row for row in _staff_allocations()
+            if row.get("class_id") == class_id
+            and (
+                not subject_name
+                or str(row.get("subject_name", row.get("subject", ""))).strip().lower()
+                == subject_name.strip().lower()
+            )
+        ),
+        None,
+    )
+
+
 @lms_bp.route("/lms/manage/<collection>", methods=["GET", "POST"])
 def lms_manage(collection):
     module = _LMS_MODULES.get(collection)
@@ -356,10 +382,32 @@ def lms_manage(collection):
     error = None
     classes = []
     if is_staff:
+        allocation_rows = _staff_allocations()
         for class_doc in _staff_classes():
             class_row = class_doc.to_dict() or {}
             class_row["id"] = class_doc.id
+            class_row["subjects"] = sorted({
+                str(a.get("subject_name", a.get("subject", ""))).strip()
+                for a in allocation_rows
+                if a.get("class_id") == class_doc.id
+                and str(a.get("subject_name", a.get("subject", ""))).strip()
+            })
             classes.append(class_row)
+
+        # The selected class/subject follows the teacher across Attendance,
+        # Assignments and Results, so the teacher works inside the correct
+        # timetable slot instead of repeatedly choosing from all classes.
+        active_class_id = session.get("active_class_id", "")
+        active_subject = session.get("active_subject", "")
+        valid_class_ids = {c["id"] for c in classes}
+        if active_class_id not in valid_class_ids:
+            active_class_id = classes[0]["id"] if classes else ""
+        if active_class_id:
+            valid_subjects = next((c["subjects"] for c in classes if c["id"] == active_class_id), [])
+            if active_subject not in valid_subjects:
+                active_subject = valid_subjects[0] if valid_subjects else ""
+        else:
+            active_subject = ""
     if request.method == "POST":
         action = request.form.get("action", "create")
         if action == "delete":
@@ -374,11 +422,28 @@ def lms_manage(collection):
 
         title = request.form.get("title", "").strip()
         selected_class_id = request.form.get("class_id", "").strip()
+        selected_subject = request.form.get("subject", "").strip()
         selected_student_id = request.form.get("student_id", "").strip()
+
+        if is_staff and collection in ("assignments", "attendance", "results"):
+            active_class_id = selected_class_id or session.get("active_class_id", "")
+            if active_class_id in _staff_class_ids():
+                session["active_class_id"] = active_class_id
+                allocation = _staff_allocation_for(active_class_id, selected_subject)
+                if allocation:
+                    selected_subject = allocation.get("subject_name", allocation.get("subject", selected_subject))
+                    session["active_subject"] = selected_subject
+                elif selected_subject:
+                    error = "You are not assigned to teach this subject in that class."
+            else:
+                error = "Choose one of your assigned classes."
+
         if not title:
             error = "Please enter a title or record name."
         elif is_staff and collection in ("assignments", "attendance", "results") and selected_class_id not in _staff_class_ids():
             error = "Choose one of your assigned classes."
+        elif is_staff and collection in ("assignments", "attendance", "results") and selected_subject and not _staff_allocation_for(selected_class_id, selected_subject):
+            error = "You are not assigned to teach this subject in that class."
         elif is_staff and selected_student_id and selected_student_id not in _staff_student_ids():
             error = "You can only select students in your assigned classes."
         elif is_staff and selected_student_id and not any(d.id == selected_student_id and (d.to_dict() or {}).get("class_id") == selected_class_id for d in _staff_students()):
@@ -419,6 +484,11 @@ def lms_manage(collection):
     students = []
     if collection in ("assignments", "attendance", "results"):
         source_students = _staff_students() if is_staff else _docs("students")
+        if is_staff and active_class_id:
+            source_students = [
+                doc for doc in source_students
+                if (doc.to_dict() or {}).get("class_id") == active_class_id
+            ]
         for doc in source_students:
             student = doc.to_dict() or {}
             students.append({"id": doc.id, "name": student.get("student_name", student.get("name", "Student")), "class_name": student.get("class_name", "")})
@@ -432,6 +502,8 @@ def lms_manage(collection):
         classes=classes,
         error=error,
         is_admin=role == "admin",
+        active_class_id=session.get("active_class_id", "") if is_staff else "",
+        active_subject=session.get("active_subject", "") if is_staff else "",
     )
 
 
