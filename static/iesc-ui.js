@@ -58,6 +58,29 @@
     prefetchTimers.set(link,timer);
   }
 
+  // Add a consistent mobile navigation drawer to every IESC LMS shell.
+  // The desktop sidebar stays unchanged; on small screens it becomes an off-canvas menu.
+  function setupMobileNav(){
+    var sidebar=document.querySelector(".iesc-sidebar");
+    if(!sidebar || document.querySelector(".iesc-mobile-menu-button"))return;
+    var button=document.createElement("button");
+    button.type="button";
+    button.className="iesc-mobile-menu-button";
+    button.setAttribute("aria-label","Open navigation");
+    button.setAttribute("aria-expanded","false");
+    button.innerHTML="☰";
+    var overlay=document.createElement("div");
+    overlay.className="iesc-mobile-overlay";
+    overlay.setAttribute("aria-hidden","true");
+    document.body.appendChild(button);
+    document.body.appendChild(overlay);
+    function close(){document.body.classList.remove("iesc-nav-open");button.setAttribute("aria-expanded","false");button.innerHTML="☰";}
+    function toggle(){var open=!document.body.classList.contains("iesc-nav-open");if(open){document.body.classList.add("iesc-nav-open");button.setAttribute("aria-expanded","true");button.innerHTML="×";}else close();}
+    button.addEventListener("click",toggle);
+    overlay.addEventListener("click",close);
+    sidebar.addEventListener("click",function(e){if(e.target.closest("a[href]"))close();});
+    document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
+  }
   add();
   if(document.readyState==="complete")hide();
   else window.addEventListener("load",hide,{once:true});
