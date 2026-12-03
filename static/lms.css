@@ -127,13 +127,23 @@ body.iesc-app{
   .iesc-sidebar > nav a{min-height:46px;padding:12px 13px}
   body.iesc-nav-open{overflow:hidden;touch-action:none}
   body.iesc-nav-open .iesc-sidebar{transform:translate3d(0,0,0)}
-  body.iesc-nav-open .iesc-mobile-menu-button{box-shadow:0 10px 30px rgba(15,23,42,.18)}
+  /* Keep the close control attached to the drawer edge while it is open. */
+  body.iesc-nav-open .iesc-mobile-menu-button{
+    left:calc(min(340px,88vw) - 54px)!important;
+    right:auto!important;
+    top:max(12px,env(safe-area-inset-top))!important;
+    z-index:2147483003!important;
+    box-shadow:0 10px 30px rgba(15,23,42,.18);
+  }
   .iesc-mobile-overlay{display:block;position:fixed;inset:0;background:rgba(15,23,42,.48);opacity:0;visibility:hidden;z-index:100001;transition:opacity .2s ease,visibility .2s ease;backdrop-filter:blur(2px)}
   body.iesc-nav-open .iesc-mobile-overlay{opacity:1;visibility:visible}
   .iesc-main{padding-top:72px}
   .iesc-topbar{padding-left:50px}
 }
 @media(max-width:480px){
+  body.iesc-nav-open .iesc-mobile-menu-button{
+    left:calc(min(330px,90vw) - 50px)!important;
+  }
   .iesc-mobile-menu-button{width:42px;height:42px}
   .iesc-sidebar{width:min(330px,90vw)}
   .iesc-sidebar .iesc-brand img{width:42px;height:42px}
