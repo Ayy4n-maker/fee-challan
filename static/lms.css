@@ -128,6 +128,36 @@ body.iesc-app{
   .iesc-main{padding-top:70px}
   .iesc-topbar{padding-left:46px}
 }
+/* Unified mobile navigation: every LMS sidebar, including Academic Workspace, uses the same drawer behavior. */
+@media(max-width:760px){
+  .iesc-sidebar > nav{
+    display:block!important;
+    visibility:visible!important;
+    opacity:1!important;
+    margin-top:20px;
+    padding-bottom:30px;
+  }
+  .iesc-sidebar > nav a{
+    display:flex!important;
+    visibility:visible!important;
+    opacity:1!important;
+    min-height:44px;
+    width:100%;
+  }
+  .iesc-sidebar > nav .iesc-nav-label{
+    display:block!important;
+    visibility:visible!important;
+  }
+  .iesc-sidebar > nav a span{
+    display:block!important;
+    overflow-wrap:anywhere;
+  }
+  .iesc-mobile-menu-button{
+    -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+  }
+  .iesc-mobile-overlay{touch-action:none}
+}
 @media(min-width:761px){.iesc-mobile-menu-button,.iesc-mobile-overlay{display:none!important}}
 @media(prefers-reduced-motion:reduce){.iesc-sidebar,.iesc-mobile-overlay{transition:none!important}}
 @media(max-width:760px){
