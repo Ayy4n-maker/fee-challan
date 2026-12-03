@@ -3091,6 +3091,26 @@ def delete_teacher(teacher_id):
     )
 
 
+@app.route("/teachers/delete-all", methods=["POST"])
+@login_required
+def delete_all_teachers():
+
+    db = get_firestore_db()
+    docs = get_portfolio_docs("teachers")
+
+    for teacher_doc in docs:
+        teacher_doc.reference.delete()
+
+    # Remove any LMS class/subject allocations belonging to deleted teachers.
+    teacher_ids = {doc.id for doc in docs}
+    if teacher_ids:
+        for allocation in get_portfolio_docs("class_teachers"):
+            if (allocation.to_dict() or {}).get("teacher_id") in teacher_ids:
+                allocation.reference.delete()
+
+    return redirect(url_for("teachers"))
+
+
 # ==========================================================
 # EXPENSES MANAGEMENT
 # ==========================================================
