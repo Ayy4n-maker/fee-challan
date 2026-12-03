@@ -1,12 +1,76 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Classes | IESC Faculty Portal</title><link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}">    <link rel="stylesheet" href="{{ url_for('static', filename='iesc-ui.css') }}">
-    <script defer src="{{ url_for('static', filename='iesc-ui.js') }}"></script>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Classes | IESC Faculty Portal</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='iesc-ui.css') }}">
+<script defer src="{{ url_for('static', filename='iesc-ui.js') }}"></script>
 </head>
 <body class="iesc-app"><div class="iesc-shell">
-<aside class="iesc-sidebar"><div class="iesc-brand"><div><strong>IESC LMS</strong><span>Faculty Portal</span></div></div>
-<nav class="iesc-nav"><a href="/staff-lms">🏠 <span>Dashboard</span></a><a class="active" href="/faculty/classes">🎓 <span>My Classes & Students</span></a><a href="/lms/manage/attendance">📅 <span>Attendance</span></a><a href="/lms/manage/assignments">📝 <span>Assignments</span></a><a href="/lms/manage/results">📊 <span>Marks & Results</span></a><a href="/staff-logout">🚪 <span>Logout</span></a></nav></aside>
-<main class="iesc-main"><div class="iesc-topbar"><div><div class="iesc-eyebrow">Faculty Portal</div><h1 class="iesc-title">My Classes & Students</h1><div class="iesc-subtitle">Welcome, {{ teacher_name }}. Only classes assigned to your faculty account appear here.</div></div></div>
-{% if classes %}{% for c in classes %}<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>{{ c.class_name }}</h2><p>Class code: <strong>{{ c.class_code }}</strong> · {{ c.students|length }} student(s)</p></div></div>
-{% if c.students %}<div class="iesc-table-wrap"><table class="iesc-table"><thead><tr><th>Student</th><th>Student ID</th></tr></thead><tbody>{% for s in c.students %}<tr><td>{{ s.name }}</td><td>{{ s.id[:8]|upper }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="iesc-empty">No students are assigned to this class yet.</div>{% endif %}</div>{% endfor %}
-{% else %}<div class="iesc-card iesc-panel"><div class="iesc-empty">No classes are assigned to this faculty account yet. Please contact the Admin.</div></div>{% endif %}
+<aside class="iesc-sidebar"><div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>Faculty Portal</span></div></div>
+<nav class="iesc-nav">
+<a href="/staff-lms">🏠 <span>Dashboard</span></a>
+<a class="active" href="/faculty/classes">🎓 <span>My Classes</span></a>
+<a href="/lms/manage/attendance">📅 <span>Attendance</span></a>
+<a href="/lms/manage/assignments">📝 <span>Assignments</span></a>
+<a href="/lms/manage/results">📊 <span>Marks & Results</span></a>
+<a href="/staff-logout">🚪 <span>Logout</span></a>
+</nav></aside>
+<main class="iesc-main">
+<div class="iesc-topbar"><div>
+<div class="iesc-eyebrow">Faculty Portal</div>
+<h1 class="iesc-title">My Teaching Classes</h1>
+<div class="iesc-subtitle">Welcome, {{ teacher_name }}. Choose the class and subject you are teaching right now.</div>
+</div></div>
+
+{% if classes %}
+<div class="iesc-card iesc-panel">
+<div class="iesc-panel-head"><div><h2>Current teaching class</h2><p>Your selected class becomes the working class for Attendance, Assignments and Results.</p></div></div>
+<form method="post" action="/faculty/select-class" class="iesc-form">
+<div class="iesc-grid">
+<label>Class / Section
+<select name="class_id" required>
+{% for c in classes %}<option value="{{ c.id }}" {% if c.id == active_class_id %}selected{% endif %}>{{ c.class_name }} — {{ c.class_code }}</option>{% endfor %}
+</select>
+</label>
+<label>Subject
+<select name="subject" disabled>
+{% set active = classes|selectattr('id','equalto',active_class_id)|list|first %}
+{% if active and active.subjects %}
+{% for subject in active.subjects %}<option>{{ subject }}</option>{% endfor %}
+{% else %}<option>Subject allocation not configured</option>{% endif %}
+</select>
+</label>
+</div>
+<button class="iesc-btn" type="submit">✓ Use This Class</button>
+</form>
+</div>
+
+<div class="iesc-grid" style="margin-top:18px">
+{% for c in classes %}
+<div class="iesc-card iesc-panel" style="{% if c.id == active_class_id %}border:1px solid rgba(30,100,180,.45);{% endif %}">
+<div class="iesc-panel-head"><div>
+<h2>{{ c.class_name }}</h2>
+<p><strong>{{ c.class_code }}</strong> · {{ c.students|length }} student(s)</p>
+</div></div>
+<p><strong>Teaching:</strong> {% if c.subjects %}{{ c.subjects|join(', ') }}{% else %}Class Teacher{% endif %}</p>
+<form method="post" action="/faculty/select-class">
+<input type="hidden" name="class_id" value="{{ c.id }}">
+<button class="iesc-btn" type="submit">{% if c.id == active_class_id %}✓ Selected{% else %}Teach This Class{% endif %}</button>
+</form>
+</div>
+{% endfor %}
+</div>
+
+{% set active = classes|selectattr('id','equalto',active_class_id)|list|first %}
+{% if active %}
+<div class="iesc-card iesc-panel">
+<div class="iesc-panel-head"><div><h2>{{ active.class_name }} — Student Roster</h2><p>{{ active.students|length }} student(s) in this section.</p></div></div>
+{% if active.students %}<div class="iesc-table-wrap"><table class="iesc-table"><thead><tr><th>Student</th><th>Student ID</th></tr></thead><tbody>
+{% for s in active.students %}<tr><td><strong>{{ s.name }}</strong></td><td>{{ s.id[:8]|upper }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<div class="iesc-empty">No students are assigned to this class yet.</div>{% endif %}
+</div>
+{% endif %}
+{% else %}
+<div class="iesc-card iesc-panel"><div class="iesc-empty">No classes are assigned to this faculty account yet. Please contact the Admin.</div></div>
+{% endif %}
 </main></div></body></html>
