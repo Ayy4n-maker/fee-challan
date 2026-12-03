@@ -771,6 +771,34 @@ def lms_classes():
                     })
                     return redirect(url_for("lms.lms_classes", saved="allocation"))
 
+        elif action == "delete_class":
+            class_id = request.form.get("class_id", "").strip()
+            class_ref = db.collection("classes").document(class_id)
+            class_doc = class_ref.get()
+            if not class_doc.exists or not _in_portfolio(class_doc.to_dict() or {}):
+                error = "Class not found."
+            else:
+                for allocation in db.collection("class_teachers").where("class_id", "==", class_id).get():
+                    if _in_portfolio(allocation.to_dict() or {}):
+                        allocation.reference.delete()
+                for student in db.collection("students").where("class_id", "==", class_id).get():
+                    if _in_portfolio(student.to_dict() or {}):
+                        student.reference.update({"class_id": "", "class_name": "", "class_code": ""})
+                class_ref.delete()
+                return redirect(url_for("lms.lms_classes", saved="deleted"))
+
+        elif action == "delete_all_classes":
+            for class_doc in _docs("classes"):
+                class_id = class_doc.id
+                for allocation in db.collection("class_teachers").where("class_id", "==", class_id).get():
+                    if _in_portfolio(allocation.to_dict() or {}):
+                        allocation.reference.delete()
+                for student in db.collection("students").where("class_id", "==", class_id).get():
+                    if _in_portfolio(student.to_dict() or {}):
+                        student.reference.update({"class_id": "", "class_name": "", "class_code": ""})
+                class_doc.reference.delete()
+            return redirect(url_for("lms.lms_classes", saved="deleted_all"))
+
         elif action == "remove_subject_teacher":
             allocation_id = request.form.get("allocation_id", "").strip()
             ref = db.collection("class_teachers").document(allocation_id)
