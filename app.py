@@ -3319,7 +3319,10 @@ def delete_expense(expense_id):
 from lms_portal import lms_bp
 app.register_blueprint(lms_bp)
 
-from lms_plus import plus_bp\napp.register_blueprint(plus_bp)\n\n# Register the existing Excel backup routes on this same Flask app.
+from lms_plus import plus_bp
+app.register_blueprint(plus_bp)
+
+# Register the existing Excel backup routes on this same Flask app.
 import backup  # noqa: F401
 
 if __name__ == "__main__":
