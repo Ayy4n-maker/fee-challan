@@ -116,7 +116,12 @@ body.iesc-app{
 .iesc-mobile-overlay{display:none}
 @media(max-width:760px){
   .iesc-mobile-menu-button{display:flex;position:fixed;top:14px;left:14px;z-index:100002;align-items:center;justify-content:center;width:42px;height:42px;border:1px solid #dbe3ec;border-radius:12px;background:#fff;color:#172554;box-shadow:0 8px 24px rgba(30,58,138,.14);font-size:19px;cursor:pointer}
-  .iesc-sidebar{display:block;width:min(290px,86vw);transform:translateX(-105%);transition:transform .24s cubic-bezier(.2,.75,.25,1);z-index:100001;box-shadow:12px 0 35px rgba(15,23,42,.18)}
+  .iesc-sidebar{display:block;width:min(310px,88vw);height:100dvh;max-height:100dvh;transform:translateX(-105%);transition:transform .24s cubic-bezier(.2,.75,.25,1);z-index:100001;box-shadow:12px 0 35px rgba(15,23,42,.18);overflow-y:auto;overflow-x:hidden;padding-top:22px;padding-bottom:28px;-webkit-overflow-scrolling:touch}
+  .iesc-sidebar .iesc-brand{display:flex}
+  .iesc-sidebar .iesc-nav{display:block;visibility:visible;opacity:1;margin-top:20px;padding-bottom:24px}
+  .iesc-sidebar .iesc-nav-label{display:block;visibility:visible;margin-top:18px}
+  .iesc-sidebar .iesc-nav a{display:flex;visibility:visible;opacity:1;min-height:42px}
+  body.iesc-nav-open{overflow:hidden}
   body.iesc-nav-open .iesc-sidebar{transform:translateX(0)}
   .iesc-mobile-overlay{display:block;position:fixed;inset:0;background:rgba(15,23,42,.38);opacity:0;visibility:hidden;z-index:100000;transition:opacity .2s ease,visibility .2s ease}
   body.iesc-nav-open .iesc-mobile-overlay{opacity:1;visibility:visible}
