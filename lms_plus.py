@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, session
+from flask import Blueprint, render_template, request, redirect, url_for, session, g
 from datetime import date, datetime
 from firebase_config import get_firestore_db
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -50,11 +50,19 @@ def _allowed():
     return _admin() or _staff() or _student()
 
 def _docs(name):
+    """Read each LMS+ collection once per request and reuse the result."""
+    cache = getattr(g, "_lms_plus_docs_cache", None)
+    if cache is None:
+        cache = {}
+        g._lms_plus_docs_cache = cache
+    key = (name, _pid())
+    if key in cache:
+        return cache[key]
+
     db = get_firestore_db()
-    docs = db.collection(name).get()
     pid = _pid()
     out = []
-    for d in docs:
+    for d in db.collection(name).get():
         row = d.to_dict() or {}
         if pid == "default_portfolio":
             ok = row.get("portfolio_id") in (None, "", "default_portfolio")
@@ -63,6 +71,7 @@ def _docs(name):
         if ok:
             row["id"] = d.id
             out.append(row)
+    cache[key] = out
     return out
 
 def _add(name, data):
@@ -167,18 +176,37 @@ def feature(feature):
                            rows=rows, counts={}, student=session.get("student_user", {}))
 
 def _analytics():
-    students = _docs("students"); results = _docs("results"); attendance = _docs("attendance")
+    """Build analytics with indexed record maps instead of scanning every row for every student."""
+    students = _docs("students")
+    results_by_student = {}
+    for r in _docs("results"):
+        results_by_student.setdefault(r.get("student_id"), []).append(r)
+
+    attendance_by_student = {}
+    for a in _docs("attendance"):
+        attendance_by_student.setdefault(a.get("student_id"), []).append(a)
+
     out = []
     for s in students:
         sid = s.get("id")
-        rr = [r for r in results if r.get("student_id") == sid]
-        aa = [a for a in attendance if a.get("student_id") == sid]
-        marks = [float(r.get("marks", r.get("score", 0)) or 0) for r in rr]
+        rr = results_by_student.get(sid, [])
+        aa = attendance_by_student.get(sid, [])
+        marks = []
+        for r in rr:
+            try:
+                marks.append(float(r.get("marks", r.get("score", 0)) or 0))
+            except (TypeError, ValueError):
+                continue
         present = sum(1 for a in aa if str(a.get("status","")).upper() in ("PRESENT","P","1","TRUE"))
-        ar = round(present/len(aa)*100) if aa else 0
-        avg = round(sum(marks)/len(marks), 1) if marks else 0
-        out.append({"student": s.get("student_name", s.get("name","Student")), "class": s.get("class_name","—"),
-                    "attendance": ar, "average": avg, "results": len(rr)})
+        ar = round(present / len(aa) * 100) if aa else 0
+        avg = round(sum(marks) / len(marks), 1) if marks else 0
+        out.append({
+            "student": s.get("student_name", s.get("name","Student")),
+            "class": s.get("class_name","—"),
+            "attendance": ar,
+            "average": avg,
+            "results": len(rr)
+        })
     return sorted(out, key=lambda x: (x["attendance"], x["average"]))
 
 def _risk_rows():
