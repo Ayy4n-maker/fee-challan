@@ -101,6 +101,9 @@ def analytics():
         avg=round(sum(safe_float(x.get("marks")) for x in rr)/len(rr),1) if rr else 0; pending=sum(1 for x in ass if x.get("student_id")==sid and str(x.get("status","")).lower() not in ("submitted","graded","complete"))
         risk="High" if pct<70 or avg<50 else ("Watch" if pct<80 or avg<65 or pending>=3 else "Healthy")
         out.append({"student":st.get("student_name",st.get("name","Student")),"class":st.get("class_name",""),"attendance":pct,"average":avg,"pending":pending,"risk":risk})
+    risk_filter=request.args.get("risk","").strip().title()
+    if risk_filter in {"High","Watch","Healthy"}:
+        out=[x for x in out if x["risk"]==risk_filter]
     return render_template("lms_enterprise.html",page="analytics",metrics={},rows=[],timeline=[],analytics=out)
 
 @enterprise_bp.route("/lms-enterprise/timeline")
@@ -189,7 +192,7 @@ def validation():
                 conflicts.append({"type":"Room conflict","detail":f"Room {a.get('room')} is double-booked."})
             if same_time and a.get("class_id") and a.get("class_id")==b.get("class_id"):
                 conflicts.append({"type":"Class conflict","detail":f"Class {a.get('class_id')} has overlapping lessons."})
-    return render_template("lms_enterprise.html",page="validation",metrics={},rows=conflicts,analytics=[],timeline=[])
+    return render_template("lms_enterprise.html",page="validation",metrics={},rows=conflicts,analytics=[],timeline=[],validation_total=len(tt))
 
 @enterprise_bp.route("/lms-enterprise/security")
 def security():
