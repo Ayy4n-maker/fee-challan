@@ -1,19 +1,149 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IESC Academic Workspace</title><link rel="stylesheet" href="{{url_for('static',filename='lms.css')}}"><link rel="stylesheet" href="{{url_for('static',filename='iesc-ui.css')}}"><style>
-.egrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}.ecard{background:#fff;border:1px solid #e5eaf1;border-radius:16px;padding:18px;box-shadow:0 8px 24px rgba(15,23,42,.05);margin-bottom:16px}.value{font-size:28px;font-weight:800}.nav{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 20px}.nav a{padding:9px 13px;border-radius:10px;background:#eef3f9;color:#1e3a8a;text-decoration:none;font-weight:700;font-size:13px}.nav a:hover{transform:translateY(-1px)}.etable{width:100%;border-collapse:collapse}.etable th,.etable td{padding:10px;border-bottom:1px solid #e8edf3;text-align:left;font-size:13px}.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.form input,.form select,.form textarea{width:100%;padding:10px;border:1px solid #dbe3ec;border-radius:10px}.full{grid-column:1/-1}.timeline{display:grid;gap:10px}.event{border-left:3px solid #1e3a8a;padding:10px 14px;background:#fff;border-radius:0 12px 12px 0}.risk-High{font-weight:800}.risk-Watch{font-weight:700}@media(max-width:700px){.form{grid-template-columns:1fr}}</style></head><body>
-<div class="iesc-shell"><aside class="iesc-sidebar"><div class="iesc-brand">IESC <span>Academic</span></div><nav><a href="/lms-enterprise">⌂ Command Center</a><a href="/lms-enterprise/analytics">◈ Analytics</a><a href="/lms-enterprise/timeline">◷ Academic Timeline</a><a href="/lms-enterprise/search">⌕ Global Search</a><a href="/lms-enterprise/validation">✓ Validation</a><a href="/lms-enterprise/security">🔐 Security</a>{% if session.get('admin_logged_in') %}<a href="/lms-enterprise/audit">◉ Audit Log</a><a href="/lms-enterprise/permissions">⚙ Permissions</a><a href="/lms-enterprise/restore">↩ Archived Records</a>{% endif %}</nav></aside><main class="iesc-main"><header class="iesc-topbar"><div><h1>{% if page=='home' %}Academic Command Center{% elif page=='analytics' %}Student Analytics{% elif page=='timeline' %}Academic Timeline{% elif page=='search' %}Global Search{% elif page=='validation' %}Timetable Validation{% elif page=='security' %}Session Security{% elif page=='audit' %}Audit Log{% elif page=='permissions' %}Role & Permissions{% else %}Archived Records{% endif %}</h1><span>IESC LMS management workspace</span></div></header><div class="nav"><a href="/admin-lms">Admin Portal</a><a href="/staff-lms">Faculty Portal</a><a href="/lms-plus">LMS Suite</a></div>
-{% if page=='home' %}<div class="egrid">{% for k,l in [('students','Students'),('classes','Classes'),('attendance','Attendance'),('pending','Pending Work'),('average','Average Marks')] %}<div class="ecard"><small>{{l}}</small><div class="value">{{metrics[k]}}</div></div>{% endfor %}</div>
-<div class="ecard"><h3>New management tools</h3><div class="nav"><a href="/lms-enterprise/analytics">At-risk & performance</a><a href="/lms-enterprise/timeline">Student history</a><a href="/lms-enterprise/search">Search everything</a>{% if session.get('admin_logged_in') %}<a href="/lms-enterprise/audit">System activity</a><a href="/lms-enterprise/permissions">Roles</a><a href="/lms-enterprise/restore">Restore data</a>{% endif %}</div></div>
-<div class="ecard"><h3>Academic operations</h3><div class="form">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IESC Academic Workspace</title>
+<link rel="stylesheet" href="{{url_for('static',filename='lms.css')}}">
+<link rel="stylesheet" href="{{url_for('static',filename='iesc-ui.css')}}">
+<style>
+:root{--ax:#1e3a8a;--ab:#2563eb;--soft:#eff6ff;--line:#e2e8f0;--muted:#64748b;--ink:#172554}
+.aw-nav{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 22px;padding:6px;background:rgba(255,255,255,.72);border:1px solid var(--line);border-radius:14px;position:sticky;top:10px;z-index:5;backdrop-filter:blur(12px)}
+.aw-nav a{display:flex;align-items:center;gap:7px;padding:9px 12px;border-radius:10px;color:#475569;text-decoration:none;font-size:12px;font-weight:800;transition:.18s}
+.aw-nav a:hover{background:#f1f5f9;color:var(--ax);transform:translateY(-1px)}
+.aw-nav a.active{background:var(--ax);color:#fff;box-shadow:0 6px 18px rgba(30,58,138,.18)}
+.aw-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:18px}
+.aw-kicker{font-size:10px;font-weight:900;letter-spacing:1.2px;text-transform:uppercase;color:var(--ab)}
+.aw-title{font-size:29px;font-weight:900;color:var(--ink);margin:4px 0}
+.aw-desc{font-size:13px;color:var(--muted);margin:0;max-width:720px}
+.aw-chip{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;background:#fff;border:1px solid var(--line);border-radius:999px;color:#475569;font-size:11px;font-weight:800;white-space:nowrap}
+.aw-chip i{width:7px;height:7px;border-radius:50%;background:#22c55e;display:inline-block}
+.aw-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.aw-card{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px rgba(15,23,42,.045)}
+.aw-stat{padding:16px;min-height:112px}
+.aw-stat .label{font-size:10px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);font-weight:900}
+.aw-stat .num{font-size:26px;font-weight:900;color:var(--ink);margin-top:5px}
+.aw-stat .hint{font-size:10px;color:#94a3b8;margin-top:3px}
+.aw-stat .icon{width:34px;height:34px;border-radius:10px;background:var(--soft);display:grid;place-items:center;margin-bottom:10px}
+.aw-panel{padding:20px;margin-bottom:16px}.aw-panel h2{font-size:15px;color:var(--ink);margin:0}.aw-panel p{font-size:11px;color:var(--muted);margin:5px 0 0}
+.aw-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
+.aw-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.aw-action{display:flex;align-items:center;gap:11px;padding:13px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:var(--ink);background:#fff;transition:.18s}
+.aw-action:hover{transform:translateY(-2px);border-color:#bfdbfe;box-shadow:0 9px 22px rgba(30,58,138,.08)}
+.aw-action b{display:block;font-size:12px}.aw-action span{display:block;font-size:10px;color:var(--muted);margin-top:3px}.aw-icon{width:36px;height:36px;border-radius:10px;background:var(--soft);display:grid;place-items:center;flex:none}
+.aw-table{width:100%;border-collapse:collapse}.aw-table th{font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:#64748b;background:#f8fafc;padding:11px;text-align:left;border-bottom:1px solid var(--line)}.aw-table td{font-size:12px;padding:12px 11px;border-bottom:1px solid #f1f5f9}.aw-table tr:hover td{background:#f8fbff}
+.aw-badge{display:inline-flex;padding:5px 9px;border-radius:999px;font-size:9px;font-weight:900}.high{background:#fee2e2;color:#991b1b}.watch{background:#fef3c7;color:#92400e}.healthy{background:#dcfce7;color:#166534}.info{background:#dbeafe;color:#1e40af}
+.aw-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.aw-form input,.aw-form select,.aw-form textarea{width:100%;box-sizing:border-box;padding:10px 11px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#1e293b;font:13px Inter,Arial}.aw-form textarea{min-height:82px}.full{grid-column:1/-1}
+.aw-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.aw-search{flex:1;min-width:220px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.aw-empty{text-align:center;padding:36px 18px;color:#94a3b8;font-size:12px}.aw-empty strong{display:block;color:#475569;font-size:13px;margin-bottom:4px}
+.aw-timeline{display:grid;gap:10px}.aw-event{display:grid;grid-template-columns:92px 1fr;gap:14px;position:relative;padding:13px;border:1px solid var(--line);border-radius:13px;background:#fff}.aw-event-date{font-size:10px;color:#64748b;font-weight:800}.aw-event h4{font-size:12px;color:var(--ink);margin:0 0 4px}.aw-event p{font-size:11px;color:#64748b;margin:0}.aw-dot{position:absolute;left:84px;top:17px;width:8px;height:8px;border-radius:50%;background:var(--ab);box-shadow:0 0 0 4px #dbeafe}
+.aw-filter{display:flex;gap:7px;flex-wrap:wrap}.aw-filter a{font-size:10px;font-weight:800;padding:7px 10px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:#64748b}.aw-filter a.active{background:var(--ax);color:#fff;border-color:var(--ax)}
+.aw-mini{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}.aw-mini .aw-card{padding:14px}.aw-mini .n{font-size:20px;font-weight:900;color:var(--ink)}.aw-mini .l{font-size:9px;color:var(--muted);text-transform:uppercase;font-weight:900;letter-spacing:.6px}
+.aw-risk{height:7px;background:#eef2f7;border-radius:99px;overflow:hidden}.aw-risk span{display:block;height:100%;background:var(--ab);border-radius:99px}
+.aw-security{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.aw-security .aw-card{padding:16px}.aw-security .key{font-size:9px;text-transform:uppercase;color:#64748b;font-weight:900;letter-spacing:.7px}.aw-security .val{font-size:14px;font-weight:800;color:var(--ink);margin-top:5px;word-break:break-word}
+@media(max-width:1050px){.aw-grid{grid-template-columns:repeat(3,1fr)}}@media(max-width:760px){.aw-nav{position:static}.aw-hero{align-items:flex-start;flex-direction:column}.aw-grid{grid-template-columns:1fr 1fr}.aw-actions{grid-template-columns:1fr}.aw-form{grid-template-columns:1fr}.aw-security{grid-template-columns:1fr}.aw-event{grid-template-columns:1fr}.aw-dot{display:none}}@media(max-width:480px){.aw-grid{grid-template-columns:1fr}.aw-mini{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="iesc-shell">
+<aside class="iesc-sidebar">
+<div class="iesc-brand">IESC <span>Academic</span></div>
+<nav>
+<a class="{% if page=='home' %}active{% endif %}" href="/lms-enterprise">⌂ <span>Command Center</span></a>
+<a class="{% if page=='analytics' %}active{% endif %}" href="/lms-enterprise/analytics">◈ <span>Analytics</span></a>
+<a class="{% if page=='timeline' %}active{% endif %}" href="/lms-enterprise/timeline">◷ <span>Academic Timeline</span></a>
+<a class="{% if page=='search' %}active{% endif %}" href="/lms-enterprise/search">⌕ <span>Global Search</span></a>
+<a class="{% if page=='validation' %}active{% endif %}" href="/lms-enterprise/validation">✓ <span>Validation</span></a>
+<a class="{% if page=='security' %}active{% endif %}" href="/lms-enterprise/security">🔐 <span>Security</span></a>
+{% if session.get('admin_logged_in') %}
+<a class="{% if page=='audit' %}active{% endif %}" href="/lms-enterprise/audit">◉ <span>Audit Log</span></a>
+<a class="{% if page=='permissions' %}active{% endif %}" href="/lms-enterprise/permissions">⚙ <span>Permissions</span></a>
+<a class="{% if page=='restore' %}active{% endif %}" href="/lms-enterprise/restore">↩ <span>Archived Records</span></a>
+{% endif %}
+</nav>
+</aside>
+
+<main class="iesc-main">
+<header class="iesc-topbar"><div><div class="aw-kicker">IESC Academic Workspace</div><div class="aw-title">{% if page=='home' %}Academic Command Center{% elif page=='analytics' %}Student Analytics{% elif page=='timeline' %}Academic Timeline{% elif page=='search' %}Global Search{% elif page=='validation' %}Timetable Validation{% elif page=='security' %}Session Security{% elif page=='audit' %}Audit Log{% elif page=='permissions' %}Role & Permissions{% else %}Archived Records{% endif %}</div><p class="aw-desc">{% if page=='home' %}A focused view of academic activity, workload and operational actions.{% elif page=='analytics' %}Monitor attendance, marks and unfinished work to identify students who need attention.{% elif page=='timeline' %}Review academic activity as a chronological student or class history.{% elif page=='search' %}Find students, faculty, classes and subjects from one place.{% elif page=='validation' %}Check timetable assignments for teacher, room and class conflicts.{% elif page=='security' %}Review the active workspace session and account context.{% endif %}</p></div><div class="aw-chip"><i></i> Workspace active</div></header>
+
+<div class="aw-nav">
+<a class="{% if page=='home' %}active{% endif %}" href="/lms-enterprise">⌂ Command Center</a>
+<a class="{% if page=='analytics' %}active{% endif %}" href="/lms-enterprise/analytics">◈ Analytics</a>
+<a class="{% if page=='timeline' %}active{% endif %}" href="/lms-enterprise/timeline">◷ Timeline</a>
+<a class="{% if page=='search' %}active{% endif %}" href="/lms-enterprise/search">⌕ Search</a>
+<a class="{% if page=='validation' %}active{% endif %}" href="/lms-enterprise/validation">✓ Validation</a>
+<a class="{% if page=='security' %}active{% endif %}" href="/lms-enterprise/security">🔐 Security</a>
+</div>
+
+{% if page=='home' %}
+<div class="aw-grid">
+{% for k,l,i,h in [('students','Students','👥','Enrolled learners'),('classes','Classes','▦','Active class groups'),('attendance','Attendance','✓','Present-rate snapshot'),('pending','Pending Work','◷','Needs follow-up'),('average','Average Marks','★','Current result average')] %}
+<div class="aw-card aw-stat"><div class="icon">{{i}}</div><div class="label">{{l}}</div><div class="num">{{metrics[k]}}</div><div class="hint">{{h}}</div></div>
+{% endfor %}
+</div>
+<div class="aw-card aw-panel"><div class="aw-panel-head"><div><h2>Workspace shortcuts</h2><p>Jump directly to the areas used most during daily academic operations.</p></div></div>
+<div class="aw-actions">
+<a class="aw-action" href="/lms-enterprise/analytics"><div class="aw-icon">◈</div><div><b>At-risk & performance</b><span>Attendance, marks and pending work</span></div></a>
+<a class="aw-action" href="/lms-enterprise/timeline"><div class="aw-icon">◷</div><div><b>Academic history</b><span>Follow activity over time</span></div></a>
+<a class="aw-action" href="/lms-enterprise/search"><div class="aw-icon">⌕</div><div><b>Global search</b><span>Find academic records quickly</span></div></a>
+<a class="aw-action" href="/lms-enterprise/validation"><div class="aw-icon">✓</div><div><b>Validate timetable</b><span>Detect scheduling collisions</span></div></a>
+{% if session.get('admin_logged_in') %}<a class="aw-action" href="/lms-enterprise/audit"><div class="aw-icon">◉</div><div><b>System activity</b><span>Review administrative actions</span></div></a><a class="aw-action" href="/lms-enterprise/restore"><div class="aw-icon">↩</div><div><b>Restore data</b><span>Recover archived records</span></div></a>{% endif %}
+</div></div>
+<div class="aw-card aw-panel"><div class="aw-panel-head"><div><h2>Academic operations</h2><p>Create operational records without leaving the workspace.</p></div></div><div class="aw-form">
 <form method="post" action="/lms-enterprise/save"><input type="hidden" name="feature" value="calendar"><input name="title" placeholder="Calendar event"><input name="event_date" type="date"><input name="event_type" placeholder="Exam / Holiday / Event"><input name="audience" placeholder="Audience"><textarea class="full" name="description" placeholder="Description"></textarea><button class="iesc-btn full">Add calendar event</button></form>
 <form method="post" action="/lms-enterprise/save"><input type="hidden" name="feature" value="rooms"><input name="name" placeholder="Room name"><input name="capacity" type="number" placeholder="Capacity"><input name="type" placeholder="Classroom / Lab"><button class="iesc-btn full">Add room</button></form>
 <form method="post" action="/lms-enterprise/save"><input type="hidden" name="feature" value="substitution"><input name="date" type="date"><input name="class_id" placeholder="Class ID"><input name="absent_teacher" placeholder="Absent teacher"><input name="substitute_teacher" placeholder="Substitute teacher"><input name="subject" placeholder="Subject"><button class="iesc-btn full">Save substitution</button></form>
 <form method="post" action="/lms-enterprise/save"><input type="hidden" name="feature" value="feedback"><input name="student_id" placeholder="Student ID"><input name="class_id" placeholder="Class ID"><input name="subject" placeholder="Subject"><textarea class="full" name="feedback" placeholder="Teacher feedback"></textarea><button class="iesc-btn full">Save feedback</button></form>
 <form method="post" action="/lms-enterprise/save"><input type="hidden" name="feature" value="goals"><input name="student_id" placeholder="Student ID"><input name="title" placeholder="Goal"><input name="target" placeholder="Target"><input name="due_date" type="date"><button class="iesc-btn full">Create student goal</button></form>
-<form method="post" action="/lms-enterprise/save"><input type="hidden" name="feature" value="badges"><input name="student_id" placeholder="Student ID"><input name="title" placeholder="Badge title"><input name="date" type="date"><textarea class="full" name="description" placeholder="Achievement"></textarea><button class="iesc-btn full">Award achievement</button></form></div></div>
-{% elif page=='analytics' %}<div class="ecard"><table class="etable"><tr><th>Student</th><th>Class</th><th>Attendance</th><th>Average</th><th>Pending</th><th>Risk</th></tr>{% for r in analytics %}<tr><td>{{r.student}}</td><td>{{r.class}}</td><td>{{r.attendance}}%</td><td>{{r.average}}</td><td>{{r.pending}}</td><td class="risk-{{r.risk}}">{{r.risk}}</td></tr>{% else %}<tr><td colspan="6">No analytics available.</td></tr>{% endfor %}</table></div>
-{% elif page=='timeline' %}<div class="ecard"><div class="timeline">{% for e in timeline %}<div class="event"><strong>{{e.type}} — {{e.title}}</strong><small>{{e.date}}</small><div>{{e.detail}}</div></div>{% else %}<div>No academic activity found.</div>{% endfor %}</div></div>
-{% elif page=='search' %}<div class="ecard"><form class="form"><input class="full" name="q" value="{{query}}" placeholder="Search student, faculty, class or subject"><button class="iesc-btn full">Search</button></form><table class="etable"><tr><th>Type</th><th>Name</th><th>Detail</th></tr>{% for r in rows %}<tr><td>{{r.type}}</td><td>{{r.name}}</td><td>{{r.detail}}</td></tr>{% else %}<tr><td colspan="3">No matches.</td></tr>{% endfor %}</table></div>
-{% elif page=='audit' %}<div class="ecard"><table class="etable"><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th></tr>{% for r in rows|reverse %}<tr><td>{{r.created_at}}</td><td>{{r.actor}}</td><td>{{r.action}}</td><td>{{r.target}}</td><td>{{r.details}}</td></tr>{% else %}<tr><td colspan="5">No activity yet.</td></tr>{% endfor %}</table></div>
-{% elif page=='permissions' %}<div class="ecard"><table class="etable"><tr><th>User</th><th>Role</th><th>Permissions</th><th></th></tr>{% for r in rows %}<tr><form method="post" action="/lms-enterprise/permissions/save"><td>{{r.name or r.username}}</td><td><select name="role"><option {% if r.role=='admin' %}selected{% endif %}>admin</option><option {% if r.role=='staff' %}selected{% endif %}>staff</option><option {% if r.role=='student' %}selected{% endif %}>student</option></select></td><td><input name="permissions" value="{{r.permissions|join(', ') if r.permissions is iterable and r.permissions is not string else r.permissions}}"></td><td><input type="hidden" name="user_id" value="{{r.id}}"><button class="iesc-btn">Save</button></td></form></tr>{% endfor %}</table></div>
-{% elif page=='restore' %}<div class="ecard"><table class="etable"><tr><th>Collection</th><th>Record</th><th></th></tr>{% for r in rows %}<tr><td>{{r.collection}}</td><td>{{r.student_name or r.name or r.title or r.class_name or r.id}}</td><td><form method="post" action="/lms-enterprise/bulk"><input type="hidden" name="collection" value="{{r.collection}}"><input type="hidden" name="action" value="restore"><input type="hidden" name="ids" value="{{r.id}}"><button class="iesc-btn">Restore</button></form></td></tr>{% else %}<tr><td colspan="3">No archived records.</td></tr>{% endfor %}</table></div>{% endif %}
-</main></div><script>let idleTimer;const resetIdle=()=>{clearTimeout(idleTimer);idleTimer=setTimeout(()=>{window.location.href='{% if session.get('admin_logged_in') %}/admin-logout{% else %}/staff-logout{% endif %}';},30*60*1000)};['click','mousemove','keydown','scroll','touchstart'].forEach(e=>document.addEventListener(e,resetIdle,{passive:true}));resetIdle();</script></body></html>
+<form method="post" action="/lms-enterprise/save"><input type="hidden" name="feature" value="badges"><input name="student_id" placeholder="Student ID"><input name="title" placeholder="Badge title"><input name="date" type="date"><textarea class="full" name="description" placeholder="Achievement"></textarea><button class="iesc-btn full">Award achievement</button></form>
+</div></div>
+
+{% elif page=='analytics' %}
+{% set total=analytics|length %}{% set high=analytics|selectattr('risk','equalto','High')|list|length %}{% set watch=analytics|selectattr('risk','equalto','Watch')|list|length %}
+<div class="aw-mini"><div class="aw-card"><div class="l">Students monitored</div><div class="n">{{total}}</div></div><div class="aw-card"><div class="l">High risk</div><div class="n">{{high}}</div></div><div class="aw-card"><div class="l">Watch list</div><div class="n">{{watch}}</div></div></div>
+<div class="aw-card aw-panel"><div class="aw-panel-head"><div><h2>Student risk & performance</h2><p>Use this view to prioritize attendance, marks and pending-work follow-up.</p></div><div class="aw-filter"><a class="active" href="/lms-enterprise/analytics">All</a><a href="/lms-enterprise/analytics?risk=High">High</a><a href="/lms-enterprise/analytics?risk=Watch">Watch</a></div></div>
+<div class="iesc-table-wrap"><table class="aw-table"><tr><th>Student</th><th>Class</th><th>Attendance</th><th>Average</th><th>Pending</th><th>Risk</th></tr>
+{% for r in analytics %}<tr><td><strong>{{r.student}}</strong></td><td>{{r.class or '—'}}</td><td>{{r.attendance}}%</td><td>{{r.average}}</td><td>{{r.pending}}</td><td><span class="aw-badge {% if r.risk=='High' %}high{% elif r.risk=='Watch' %}watch{% else %}healthy{% endif %}">{{r.risk}}</span></td></tr>{% else %}<tr><td colspan="6"><div class="aw-empty"><strong>No analytics available</strong>No student records match the current academic scope.</div></td></tr>{% endfor %}</table></div></div>
+
+{% elif page=='timeline' %}
+<div class="aw-card aw-panel"><div class="aw-panel-head"><div><h2>Academic activity</h2><p>Recent attendance, assignments, results, feedback and achievements.</p></div><form class="aw-toolbar"><input class="aw-search" name="student_id" value="{{request.args.get('student_id','')}}" placeholder="Filter by student ID"><button class="iesc-btn">Filter</button></form></div>
+<div class="aw-timeline">{% for e in timeline %}<div class="aw-event"><div class="aw-event-date">{{e.date}}</div><div><span class="aw-badge info">{{e.type}}</span><h4>{{e.title}}</h4><p>{{e.detail}}</p></div><span class="aw-dot"></span></div>{% else %}<div class="aw-empty"><strong>No academic activity found</strong>Try a different student ID or add academic records.</div>{% endfor %}</div></div>
+
+{% elif page=='search' %}
+<div class="aw-card aw-panel"><div class="aw-panel-head"><div><h2>Global academic search</h2><p>Search across the records available to your current role and portfolio.</p></div></div>
+<form class="aw-toolbar"><input class="aw-search" name="q" value="{{query}}" placeholder="Student, faculty, class, subject, roll number or code"><button class="iesc-btn">Search</button></form></div>
+<div class="aw-card aw-panel"><div class="aw-panel-head"><div><h2>Results</h2><p>{{rows|length}} matching record(s)</p></div></div><div class="iesc-table-wrap"><table class="aw-table"><tr><th>Type</th><th>Name</th><th>Detail</th></tr>{% for r in rows %}<tr><td><span class="aw-badge info">{{r.type}}</span></td><td><strong>{{r.name}}</strong></td><td>{{r.detail or '—'}}</td></tr>{% else %}<tr><td colspan="3"><div class="aw-empty"><strong>No matches</strong>Enter a search term to find academic records.</div></td></tr>{% endfor %}</table></div></div>
+
+{% elif page=='validation' %}
+{% set conflicts_count=rows|length %}
+<div class="aw-mini"><div class="aw-card"><div class="l">Schedules checked</div><div class="n">{{validation_total}}</div></div><div class="aw-card"><div class="l">Conflicts found</div><div class="n">{{conflicts_count}}</div></div><div class="aw-card"><div class="l">Status</div><div class="n" style="font-size:16px">{{'Needs attention' if conflicts_count else 'All clear'}}</div></div></div>
+<div class="aw-card aw-panel"><div class="aw-panel-head"><div><h2>Timetable validation</h2><p>Teacher, room and class overlaps are checked for the current academic portfolio.</p></div>{% if not conflicts_count %}<span class="aw-badge healthy">No conflicts</span>{% else %}<span class="aw-badge high">{{conflicts_count}} issue(s)</span>{% endif %}</div>
+{% if conflicts_count %}<div class="aw-timeline">{% for r in rows %}<div class="aw-event"><div><span class="aw-badge high">{{r.type}}</span></div><div><h4>Scheduling conflict detected</h4><p>{{r.detail}}</p></div></div>{% endfor %}</div>{% else %}<div class="aw-empty"><strong>Timetable looks clean</strong>No teacher, room or class conflicts were detected.</div>{% endif %}</div>
+
+{% elif page=='security' %}
+<div class="aw-security">
+<div class="aw-card"><div class="key">Account</div><div class="val">{{session.get('display_name',session.get('username','—'))}}</div></div>
+<div class="aw-card"><div class="key">Role</div><div class="val">{{'Administrator' if session.get('admin_logged_in') else 'Faculty'}}</div></div>
+<div class="aw-card"><div class="key">Username</div><div class="val">{{session.get('username','—')}}</div></div>
+<div class="aw-card"><div class="key">Portfolio</div><div class="val">{{session.get('portfolio_id','default_portfolio')}}</div></div>
+<div class="aw-card"><div class="key">Teacher ID</div><div class="val">{{session.get('teacher_id','—') or '—'}}</div></div>
+<div class="aw-card"><div class="key">Session status</div><div class="val">Active</div></div>
+</div>
+<div class="aw-card aw-panel"><div class="aw-panel-head"><div><h2>Session controls</h2><p>The workspace signs out after 30 minutes of inactivity. Activity in the page resets the timer.</p></div><span class="aw-badge info">30 min idle timeout</span></div>
+<div class="aw-actions"><a class="aw-action" href="/admin-lms"><div class="aw-icon">⌂</div><div><b>Return to Admin Portal</b><span>Open the main administration area</span></div></a><a class="aw-action" href="/staff-lms"><div class="aw-icon">◉</div><div><b>Return to Faculty Portal</b><span>Open your teaching workspace</span></div></a></div></div>
+
+{% elif page=='audit' %}
+<div class="aw-card aw-panel"><div class="aw-panel-head"><div><h2>System activity</h2><p>Administrative and faculty actions recorded by the academic workspace.</p></div></div><div class="iesc-table-wrap"><table class="aw-table"><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th></tr>{% for r in rows|reverse %}<tr><td>{{r.created_at}}</td><td>{{r.actor}}</td><td>{{r.action}}</td><td>{{r.target}}</td><td>{{r.details}}</td></tr>{% else %}<tr><td colspan="5"><div class="aw-empty"><strong>No activity yet</strong>Actions will appear here as the workspace is used.</div></td></tr>{% endfor %}</table></div></div>
+
+{% elif page=='permissions' %}
+<div class="aw-card aw-panel"><div class="aw-panel-head"><div><h2>Role & permissions</h2><p>Control the role and granular permissions assigned to each user.</p></div></div><div class="iesc-table-wrap"><table class="aw-table"><tr><th>User</th><th>Role</th><th>Permissions</th><th></th></tr>{% for r in rows %}<tr><form method="post" action="/lms-enterprise/permissions/save"><td><strong>{{r.name or r.username}}</strong></td><td><select name="role"><option {% if r.role=='admin' %}selected{% endif %}>admin</option><option {% if r.role=='staff' %}selected{% endif %}>staff</option><option {% if r.role=='student' %}selected{% endif %}>student</option></select></td><td><input name="permissions" value="{{r.permissions|join(', ') if r.permissions is iterable and r.permissions is not string else r.permissions}}"></td><td><input type="hidden" name="user_id" value="{{r.id}}"><button class="iesc-btn">Save</button></td></form></tr>{% endfor %}</table></div></div>
+
+{% elif page=='restore' %}
+<div class="aw-card aw-panel"><div class="aw-panel-head"><div><h2>Archived records</h2><p>Restore records that were archived through the workspace.</p></div></div><div class="iesc-table-wrap"><table class="aw-table"><tr><th>Collection</th><th>Record</th><th></th></tr>{% for r in rows %}<tr><td><span class="aw-badge info">{{r.collection}}</span></td><td>{{r.student_name or r.name or r.title or r.class_name or r.id}}</td><td><form method="post" action="/lms-enterprise/bulk"><input type="hidden" name="collection" value="{{r.collection}}"><input type="hidden" name="action" value="restore"><input type="hidden" name="ids" value="{{r.id}}"><button class="iesc-btn">Restore</button></form></td></tr>{% else %}<tr><td colspan="3"><div class="aw-empty"><strong>No archived records</strong>There is nothing waiting for restoration.</div></td></tr>{% endfor %}</table></div></div>
+{% endif %}
+</main></div>
+<script>
+let idleTimer;
+const resetIdle=()=>{clearTimeout(idleTimer);idleTimer=setTimeout(()=>{window.location.href='{% if session.get('admin_logged_in') %}/admin-logout{% else %}/staff-logout{% endif %}';},30*60*1000)};
+['click','mousemove','keydown','scroll','touchstart'].forEach(e=>document.addEventListener(e,resetIdle,{passive:true}));resetIdle();
+</script>
+</body></html>
