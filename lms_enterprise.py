@@ -1,2 +1,135 @@
-from flask import Blueprint
-enterprise_bp = Blueprint('lms_enterprise', __name__)
+from flask import Blueprint, render_template, request, redirect, url_for, session
+from datetime import datetime
+import csv, io
+from firebase_config import get_firestore_db
+
+enterprise_bp=Blueprint("lms_enterprise",__name__)
+
+def db(): return get_firestore_db()
+def pid(): return session.get("portfolio_id","default_portfolio")
+def admin(): return session.get("admin_logged_in") is True
+def staff(): return session.get("staff_logged_in") is True
+def allowed(): return admin() or staff()
+def docs(col, archived=False):
+    out=[]
+    for d in db().collection(col).get():
+        r=d.to_dict() or {}
+        if pid()!="default_portfolio" and r.get("portfolio_id")!=pid(): continue
+        if not archived and r.get("archived") is True: continue
+        r["id"]=d.id; out.append(r)
+    return out
+def audit(action,target,target_id="",details=""):
+    db().collection("lms_audit_logs").add({"portfolio_id":pid(),"action":action,"target":target,"target_id":target_id,"details":details,"actor":session.get("username",session.get("display_name","system")),"role":"admin" if admin() else "staff","created_at":datetime.utcnow().isoformat(timespec="seconds")+"Z"})
+def class_ids():
+    tid=session.get("teacher_id","")
+    return {r.get("class_id") for r in docs("class_teachers") if r.get("teacher_id")==tid and r.get("class_id")}
+def students():
+    rows=docs("students")
+    return [r for r in rows if r.get("class_id") in class_ids()] if staff() else rows
+def records(col):
+    rows=docs(col)
+    if not staff(): return rows
+    ids={r["id"] for r in students()}; cids=class_ids()
+    return [r for r in rows if r.get("class_id") in cids or r.get("student_id") in ids or r.get("created_by")==session.get("username")]
+def save(col,data):
+    data=dict(data); data["portfolio_id"]=pid(); data["created_by"]=session.get("username",""); data["created_at"]=datetime.utcnow().isoformat(timespec="seconds")+"Z"; db().collection(col).add(data)
+
+@enterprise_bp.route("/lms-enterprise")
+def home():
+    if not allowed(): return redirect(url_for("home"))
+    s=students(); a=records("attendance"); r=records("results"); ass=records("assignments")
+    present=sum(1 for x in a if str(x.get("status","")).upper() in ("PRESENT","P","1","TRUE"))
+    marks=[float(x["marks"]) for x in r if str(x.get("marks","")).replace(".","",1).isdigit()]
+    return render_template("lms_enterprise.html",page="home",metrics={"students":len(s),"classes":len(docs("classes")),"attendance":round(present*100/len(a)) if a else 0,"pending":sum(1 for x in ass if str(x.get("status","")).lower() not in ("submitted","graded","complete")),"average":round(sum(marks)/len(marks),1) if marks else 0},rows=[],analytics=[],timeline=[])
+
+@enterprise_bp.route("/lms-enterprise/analytics")
+def analytics():
+    if not allowed(): return redirect(url_for("home"))
+    s=students(); a=records("attendance"); r=records("results"); ass=records("assignments"); out=[]
+    for st in s:
+        sid=st["id"]; aa=[x for x in a if x.get("student_id")==sid]; rr=[x for x in r if x.get("student_id")==sid and str(x.get("marks","")).replace(".","",1).isdigit()]
+        ap=sum(1 for x in aa if str(x.get("status","")).upper() in ("PRESENT","P","1","TRUE")); pct=round(ap*100/len(aa),1) if aa else 0
+        avg=round(sum(float(x["marks"]) for x in rr)/len(rr),1) if rr else 0; pending=sum(1 for x in ass if x.get("student_id")==sid and str(x.get("status","")).lower() not in ("submitted","graded","complete"))
+        risk="High" if pct<70 or avg<50 else ("Watch" if pct<80 or avg<65 or pending>=3 else "Healthy")
+        out.append({"student":st.get("student_name",st.get("name","Student")),"class":st.get("class_name",""),"attendance":pct,"average":avg,"pending":pending,"risk":risk})
+    return render_template("lms_enterprise.html",page="analytics",metrics={},rows=[],timeline=[],analytics=out)
+
+@enterprise_bp.route("/lms-enterprise/timeline")
+def timeline():
+    if not allowed(): return redirect(url_for("home"))
+    sid=request.args.get("student_id",""); events=[]
+    for col,label in [("attendance","Attendance"),("assignments","Assignment"),("results","Result"),("lms_feedback","Feedback"),("lms_achievements","Achievement")]:
+        for r in records(col):
+            if sid and r.get("student_id")!=sid: continue
+            events.append({"type":label,"date":r.get("date",r.get("due_date",r.get("created_at",""))),"title":r.get("title",r.get("subject",label)),"detail":r.get("feedback",r.get("remarks",r.get("status",r.get("marks",""))))})
+    events.sort(key=lambda x:str(x["date"]),reverse=True)
+    return render_template("lms_enterprise.html",page="timeline",metrics={},rows=[],analytics=[],timeline=events[:150])
+
+@enterprise_bp.route("/lms-enterprise/search")
+def search():
+    if not allowed(): return redirect(url_for("home"))
+    q=request.args.get("q","").lower().strip(); out=[]
+    for col,label,fields in [("students","Student",["student_name","name","roll_no","class_name","class_code"]),("teachers","Faculty",["teacher_name","name","email"]),("classes","Class",["class_name","class_code"]),("subjects","Subject",["name","code"])]:
+        if staff() and col=="teachers": continue
+        for r in docs(col):
+            if q and any(q in str(r.get(f,"")).lower() for f in fields): out.append({"type":label,"name":r.get(fields[0],r.get("name","")),"detail":r.get("class_name",r.get("email",r.get("code","")))})
+    return render_template("lms_enterprise.html",page="search",metrics={},rows=out,analytics=[],timeline=[],query=q)
+
+@enterprise_bp.route("/lms-enterprise/save",methods=["POST"])
+def save_feature():
+    if not allowed(): return "Permission denied",403
+    f=request.form.get("feature",""); maps={"calendar":("lms_calendar",["title","event_date","event_type","description","audience"]),"rooms":("lms_rooms",["name","capacity","type"]),"substitution":("lms_substitutions",["date","class_id","absent_teacher","substitute_teacher","subject","status"]),"feedback":("lms_feedback",["student_id","class_id","subject","feedback","rating"]),"goals":("lms_goals",["student_id","title","target","due_date","status"]),"badges":("lms_achievements",["student_id","title","description","date"])}
+    if f not in maps:return redirect(url_for("lms_enterprise.home"))
+    col,fields=maps[f]; save(col,{k:request.form.get(k,"").strip() for k in fields}); audit("create",col,details=f); return redirect(url_for("lms_enterprise.home"))
+
+@enterprise_bp.route("/lms-enterprise/import",methods=["POST"])
+def import_csv():
+    if not admin(): return "Permission denied",403
+    col=request.form.get("collection",""); allowed_cols={"students","teachers","classes","subjects","assignments","attendance","results","materials","announcements"}
+    if col not in allowed_cols:return "Unsupported import target",400
+    f=request.files.get("csv_file")
+    if not f:return "CSV file required",400
+    reader=csv.DictReader(io.StringIO(f.read().decode("utf-8-sig"))); n=0
+    for row in reader:
+        d={k:(v or "").strip() for k,v in row.items() if k}; d["portfolio_id"]=pid(); d["created_by"]=session.get("username",""); db().collection(col).add(d); n+=1
+    audit("bulk_import",col,details=str(n)); return redirect(url_for("lms_enterprise.home"))
+
+@enterprise_bp.route("/lms-enterprise/bulk",methods=["POST"])
+def bulk():
+    if not admin(): return "Permission denied",403
+    col=request.form.get("collection",""); action=request.form.get("action",""); ids=request.form.getlist("ids")
+    if col not in {"students","teachers","classes","subjects","assignments","attendance","results","materials","announcements"}: return "Unsupported",400
+    for i in ids:
+        ref=db().collection(col).document(i); d=ref.get()
+        if not d.exists: continue
+        row=d.to_dict() or {}
+        if row.get("portfolio_id") not in (None,"",pid()): continue
+        if action=="archive": ref.update({"archived":True,"archived_at":datetime.utcnow().isoformat(timespec="seconds")+"Z","archived_by":session.get("username")})
+        elif action=="restore": ref.update({"archived":False})
+        audit(action,col,i)
+    return redirect(url_for("lms_enterprise.restore" if action=="restore" else "lms_enterprise.home"))
+
+@enterprise_bp.route("/lms-enterprise/audit")
+def audit_page():
+    if not admin(): return redirect(url_for("home"))
+    return render_template("lms_enterprise.html",page="audit",metrics={},rows=docs("lms_audit_logs",True),analytics=[],timeline=[])
+
+@enterprise_bp.route("/lms-enterprise/permissions")
+def permissions():
+    if not admin(): return redirect(url_for("home"))
+    return render_template("lms_enterprise.html",page="permissions",metrics={},rows=docs("users"),analytics=[],timeline=[])
+
+@enterprise_bp.route("/lms-enterprise/permissions/save",methods=["POST"])
+def permission_save():
+    if not admin(): return "Permission denied",403
+    uid=request.form.get("user_id",""); ref=db().collection("users").document(uid); d=ref.get()
+    if d.exists and (d.to_dict() or {}).get("portfolio_id") in (None,"",pid()): ref.update({"role":request.form.get("role","staff"),"permissions":[x.strip() for x in request.form.get("permissions","").split(",") if x.strip()]}); audit("permission_change","users",uid)
+    return redirect(url_for("lms_enterprise.permissions"))
+
+@enterprise_bp.route("/lms-enterprise/restore")
+def restore():
+    if not admin(): return redirect(url_for("home"))
+    rows=[]
+    for col in ["students","teachers","classes","subjects","assignments","attendance","results","materials","announcements"]:
+        rows += [{"collection":col,**r} for r in docs(col,True) if r.get("archived")]
+    return render_template("lms_enterprise.html",page="restore",metrics={},rows=rows,analytics=[],timeline=[])
