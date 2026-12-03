@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, session
+from flask import Blueprint, render_template, request, redirect, url_for, session, g
 from datetime import datetime
 import csv, io
 from firebase_config import get_firestore_db
@@ -18,26 +18,68 @@ def safe_float(value, default=0.0):
         return default
 
 def docs(col, archived=False):
+    """Read each collection once per request and scope it to the active portfolio."""
+    cache=getattr(g, "_enterprise_docs_cache", {})
+    key=(col, archived, pid())
+    if key in cache:
+        return cache[key]
+
+    if pid()!="default_portfolio":
+        snapshots=db().collection(col).where("portfolio_id","==",pid()).get()
+    else:
+        snapshots=db().collection(col).get()
+
     out=[]
-    for d in db().collection(col).get():
+    for d in snapshots:
         r=d.to_dict() or {}
-        if pid()!="default_portfolio" and r.get("portfolio_id")!=pid(): continue
-        if not archived and r.get("archived") is True: continue
-        r["id"]=d.id; out.append(r)
+        if pid()=="default_portfolio" and r.get("portfolio_id") not in (None,"",pid()):
+            continue
+        if not archived and r.get("archived") is True:
+            continue
+        r["id"]=d.id
+        out.append(r)
+
+    cache[key]=out
+    g._enterprise_docs_cache=cache
     return out
 def audit(action,target,target_id="",details=""):
     db().collection("lms_audit_logs").add({"portfolio_id":pid(),"action":action,"target":target,"target_id":target_id,"details":details,"actor":session.get("username",session.get("display_name","system")),"role":"admin" if admin() else "staff","created_at":datetime.utcnow().isoformat(timespec="seconds")+"Z"})
 def class_ids():
+    cached=getattr(g, "_enterprise_class_ids", None)
+    if cached is not None:
+        return cached
     tid=session.get("teacher_id","")
-    return {r.get("class_id") for r in docs("class_teachers") if r.get("teacher_id")==tid and r.get("class_id")}
+    cached={r.get("class_id") for r in docs("class_teachers")
+            if r.get("teacher_id")==tid and r.get("class_id")}
+    g._enterprise_class_ids=cached
+    return cached
 def students():
+    cached=getattr(g, "_enterprise_students", None)
+    if cached is not None:
+        return cached
     rows=docs("students")
-    return [r for r in rows if r.get("class_id") in class_ids()] if staff() else rows
+    cached=[r for r in rows if r.get("class_id") in class_ids()] if staff() else rows
+    g._enterprise_students=cached
+    return cached
+
 def records(col):
+    cache=getattr(g, "_enterprise_records_cache", {})
+    if col in cache:
+        return cache[col]
     rows=docs(col)
-    if not staff(): return rows
-    ids={r["id"] for r in students()}; cids=class_ids()
-    return [r for r in rows if r.get("class_id") in cids or r.get("student_id") in ids or r.get("created_by")==session.get("username")]
+    if not staff():
+        cache[col]=rows
+        g._enterprise_records_cache=cache
+        return rows
+    ids={r["id"] for r in students()}
+    cids=class_ids()
+    filtered=[r for r in rows
+              if r.get("class_id") in cids
+              or r.get("student_id") in ids
+              or r.get("created_by")==session.get("username")]
+    cache[col]=filtered
+    g._enterprise_records_cache=cache
+    return filtered
 def save(col,data):
     data=dict(data); data["portfolio_id"]=pid(); data["created_by"]=session.get("username",""); data["created_at"]=datetime.utcnow().isoformat(timespec="seconds")+"Z"; db().collection(col).add(data)
 
