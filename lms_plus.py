@@ -185,7 +185,8 @@ def save(feature):
     collection, fields = maps[feature]
     data = {k: request.form.get(k,"").strip() for k in fields}
     if not data.get(fields[0]): return redirect(url_for("lms_plus.feature", feature=feature))
-    if feature == "permissions": data["permissions"] = [x.strip() for x in data["permissions"].split(",") if x.strip()]\n    if feature == "parents": data["password"] = request.form.get("password","").strip()
+    if feature == "permissions": data["permissions"] = [x.strip() for x in data["permissions"].split(",") if x.strip()]
+    if feature == "parents": data["password"] = request.form.get("password","").strip()
     _add(collection, data); _audit("create", collection, str(data))
     return redirect(url_for("lms_plus.feature", feature=feature))
 
