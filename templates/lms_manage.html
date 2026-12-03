@@ -17,8 +17,28 @@
 <label>Title / Record name<input name="title" required placeholder="Enter a title"></label>
 <label>Subject<input name="subject" placeholder="Subject"></label>
 {% if collection in ['assignments','attendance','results'] %}
-{% if not is_admin %}<label>Assigned class<select name="class_id" required><option value="">Choose your class</option>{% for c in classes %}<option value="{{ c.id }}">{{ c.class_name }} — {{ c.class_code }}</option>{% endfor %}</select></label>{% endif %}
-<label>Student (optional)<select name="student_id"><option value="">Entire class / unspecified</option>{% for s in students %}<option value="{{ s.id }}">{{ s.name }}{% if s.class_name %} — {{ s.class_name }}{% endif %}</option>{% endfor %}</select></label>
+{% if not is_admin %}
+<label>Teaching class
+<select name="class_id" required>
+<option value="">Choose your assigned class</option>
+{% for c in classes %}<option value="{{ c.id }}" {% if c.id == active_class_id %}selected{% endif %}>{{ c.class_name }} — {{ c.class_code }}</option>{% endfor %}
+</select>
+</label>
+<label>Subject
+<select name="subject" required>
+<option value="">Choose subject</option>
+{% set active = classes|selectattr('id','equalto',active_class_id)|list|first %}
+{% if active %}
+{% for subject in active.subjects %}<option value="{{ subject }}" {% if subject == active_subject %}selected{% endif %}>{{ subject }}</option>{% endfor %}
+{% endif %}
+</select>
+</label>
+{% else %}
+<label>Subject<input name="subject" placeholder="Subject"></label>
+{% endif %}
+<label>Student (optional)
+<select name="student_id"><option value="">Entire class / unspecified</option>{% for s in students %}<option value="{{ s.id }}">{{ s.name }}{% if s.class_name %} — {{ s.class_name }}{% endif %}</option>{% endfor %}</select>
+</label>
 <label>Class / Section<input name="class_name" placeholder="e.g. Class 8"></label>
 {% endif %}
 <label>Date<input type="date" name="date"></label>
