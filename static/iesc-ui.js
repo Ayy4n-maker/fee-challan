@@ -112,12 +112,8 @@
     }
     button.addEventListener("click",toggle);
     overlay.addEventListener("click",close);
-    // Keep clicks inside the drawer isolated from any page-level handlers.
-    // In particular, do not let an ancestor handler close the drawer before
-    // the browser performs the clicked link's normal navigation.
-    sidebar.addEventListener("click",function(e){
-      if(e.target.closest("a[href]")) e.stopPropagation();
-    },true);
+    // Drawer links use the browser's normal navigation behavior.
+    // Do not add a close handler here; the destination page recreates the drawer.
     document.addEventListener("keydown",function(e){
       if(e.key==="Escape"){close();return;}
       if(e.key!=="Tab" || !document.body.classList.contains("iesc-nav-open"))return;
@@ -150,6 +146,9 @@
   document.addEventListener("click",function(e){
     var link=e.target.closest("a[href]");
     if(!link||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+    // Never put the page loader above an open mobile drawer when its own
+    // navigation link is tapped. The browser must handle that navigation directly.
+    if(link.closest(".iesc-sidebar"))return;
     if(link.target&&link.target!=="_self")return;
     if(link.hasAttribute("download"))return;
     var url;
