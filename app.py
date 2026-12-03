@@ -3084,6 +3084,13 @@ def delete_teacher(teacher_id):
 
         return "Teacher not found", 404
 
+    for user_doc in get_portfolio_docs("users"):
+        if (user_doc.to_dict() or {}).get("teacher_id") == teacher_id:
+            user_doc.reference.delete()
+    for allocation in get_portfolio_docs("class_teachers"):
+        if (allocation.to_dict() or {}).get("teacher_id") == teacher_id:
+            allocation.reference.delete()
+
     ref.delete()
 
     return redirect(
