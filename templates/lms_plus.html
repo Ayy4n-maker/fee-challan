@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ feature_title|default("IESC LMS Plus") }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='iesc-ui.css') }}">
+<script defer src="{{ url_for('static', filename='iesc-ui.js') }}"></script>
+<style>
+.plus-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.plus-feature{display:flex;gap:14px;align-items:flex-start;text-decoration:none}
+.plus-feature .icon{font-size:26px}.plus-table{width:100%;border-collapse:collapse}.plus-table th,.plus-table td{padding:10px;border-bottom:1px solid #e8edf3;text-align:left;font-size:13px}.plus-table th{color:#475569;font-weight:700}.plus-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.plus-form .full{grid-column:1/-1}.plus-form input,.plus-form select,.plus-form textarea{width:100%;padding:11px;border:1px solid #dbe3ec;border-radius:10px;background:#fff}.plus-form button{border:0;border-radius:10px;padding:11px 16px;background:#1d4ed8;color:#fff;font-weight:700}.risk-high{font-weight:800}.risk-watch{font-weight:700}
+@media(max-width:700px){.plus-form{grid-template-columns:1fr}.plus-form .full{grid-column:auto}}
+</style></head>
+<body class="iesc-app"><div class="iesc-shell">
+<aside class="iesc-sidebar"><div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>Expanded Suite</span></div></div>
+<nav class="iesc-nav"><div class="iesc-nav-label">LMS</div>
+<a href="/lms-plus">🏠 <span>Command Centre</span></a>
+<a href="/admin-lms">◀ <span>Classic LMS</span></a>
+{% for label,key,desc in features %}<a href="/lms-plus/{{key}}">▣ <span>{{label}}</span></a>{% endfor %}
+{% if session.get('student_logged_in') %}<a href="/student">🎓 <span>Student Portal</span></a>{% endif %}
+{% if session.get('parent_logged_in') %}<a href="/parent">👨‍👩‍👧 <span>Parent Portal</span></a>{% endif %}
+<a href="/lms-plus/logout">🚪 <span>Logout</span></a></nav></aside>
+<main class="iesc-main">
+<div class="iesc-topbar"><div><div class="iesc-eyebrow">IESC LMS</div><h1 class="iesc-title">{{ feature_title|default("LMS Command Centre") }}</h1><div class="iesc-subtitle">A unified academic workspace using the existing IESC design, theme and authentication structure.</div></div>
+<div class="iesc-user"><div class="iesc-avatar">{{ session.get('display_name',session.get('username','I'))[:1]|upper }}</div><div><strong>{{ session.get('display_name',session.get('username','IESC User')) }}</strong><div style="font-size:10px;color:#64748b">{{ session.get('school_name','Irshad Educational Academy') }}</div></div></div></div>
+
+{% if mode=="login" %}
+<div class="iesc-card iesc-panel" style="max-width:460px"><div class="iesc-panel-head"><div><h2>Parent Portal</h2><p>Sign in with an account created by school administration.</p></div></div>{% if error %}<div class="iesc-empty">{{error}}</div>{% endif %}
+<form method="post" class="plus-form"><label>Username<input name="username" required></label><label>Password<input name="password" type="password" required></label><div class="full"><button type="submit">Sign in</button></div></form></div>
+
+{% elif mode=="parent" %}
+<div class="iesc-grid"><div class="iesc-card iesc-stat"><div class="icon">🎓</div><div class="label">Student</div><div class="value">{{student.get('student_name','Student')}}</div><div class="hint">{{student.get('class_name','—')}}</div></div><div class="iesc-card iesc-stat"><div class="icon">📅</div><div class="label">Attendance Records</div><div class="value">{{attendance|length}}</div><div class="hint">Linked student records</div></div><div class="iesc-card iesc-stat"><div class="icon">📊</div><div class="label">Results</div><div class="value">{{rows|length}}</div><div class="hint">Published records</div></div></div>
+<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>Academic Progress</h2><p>Results and attendance for your linked student.</p></div></div>
+<table class="plus-table"><thead><tr><th>Subject</th><th>Marks</th><th>Grade</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{r.get('subject','—')}}</td><td>{{r.get('marks',r.get('score','—'))}}</td><td>{{r.get('grade','—')}}</td></tr>{% else %}<tr><td colspan="3">No results published yet.</td></tr>{% endfor %}</tbody></table></div>
+
+{% elif mode=="dashboard" %}
+<div class="iesc-grid">{% for key,label,icon in [('students','Students','🎓'),('teachers','Teachers','👩‍🏫'),('classes','Classes','🏫'),('subjects','Subjects','📚'),('assignments','Assignments','📝'),('submissions','Submissions','📥'),('quizzes','Quizzes','🧠'),('materials','Library Resources','📖')] %}<div class="iesc-card iesc-stat"><div class="icon">{{icon}}</div><div class="label">{{label}}</div><div class="value">{{counts.get(key,0)}}</div><div class="hint">Current portfolio</div></div>{% endfor %}</div>
+<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>All LMS Modules</h2><p>Everything added in the expanded academic suite.</p></div></div><div class="plus-grid">{% for label,key,desc in features %}<a class="iesc-action plus-feature" href="/lms-plus/{{key}}"><div class="icon">▣</div><div><strong>{{label}}</strong><span>{{desc}}</span></div></a>{% endfor %}</div></div>
+
+{% else %}
+<div class="iesc-card iesc-panel">
+<div class="iesc-panel-head"><div><h2>{{feature_title}}</h2><p>Manage this module without leaving the IESC LMS workspace.</p></div></div>
+{% if feature in ['academic','subjects','timetable','notifications','messages','library','quizzes','achievements','parents','permissions','portfolios'] and (session.get('admin_logged_in') or session.get('staff_logged_in')) %}
+<form method="post" action="/lms-plus/{{feature}}/save" class="plus-form" style="margin-bottom:18px">
+{% if feature=='academic' %}<label>Session / Term<input name="name" placeholder="2026-27 · Term 1" required></label><label>Status<select name="status"><option>Active</option><option>Planned</option><option>Closed</option></select></label><label>Start Date<input name="start_date" type="date"></label><label>End Date<input name="end_date" type="date"></label>
+{% elif feature=='subjects' %}<label>Name<input name="name" placeholder="Mathematics" required></label><label>Code<input name="code" placeholder="MATH-01"></label><label class="full">Description<textarea name="description"></textarea></label>
+{% elif feature=='timetable' %}<label>Class ID / Code<input name="class_id" required></label><label>Subject<input name="subject" required></label><label>Teacher<input name="teacher"></label><label>Day<select name="day"><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option></select></label><label>Period<input name="period" placeholder="1"></label><label>Room<input name="room" placeholder="A-101"></label>
+{% elif feature=='notifications' %}<label>Title<input name="title" required></label><label>Audience<input name="audience" placeholder="All / Class 8 / Student ID"></label><label class="full">Message<textarea name="message" required></textarea></label>
+{% elif feature=='messages' %}<label>Recipient<input name="recipient" required></label><label>Subject<input name="subject"></label><label class="full">Message<textarea name="message" required></textarea></label>
+{% elif feature=='library' %}<label>Title<input name="title" required></label><label>Subject<input name="subject"></label><label class="full">Description<textarea name="description"></textarea></label><label class="full">Resource URL<input name="resource_url" placeholder="https://..."></label>
+{% elif feature=='quizzes' %}<label>Title<input name="title" required></label><label>Subject<input name="subject"></label><label>Class ID<input name="class_id"></label><label>Total Marks<input name="total_marks" type="number" value="100"></label><label>Duration (minutes)<input name="duration_minutes" type="number" value="30"></label>
+{% elif feature=='achievements' %}<label>Student ID<input name="student_id" required></label><label>Title<input name="title" required placeholder="Academic Excellence"></label><label>Date<input name="date" type="date"></label><label class="full">Description<textarea name="description"></textarea></label>
+{% elif feature=='parents' %}<label>Parent Name<input name="parent_name" required></label><label>Username<input name="username" required></label><label>Student ID<input name="student_id" required></label><label>Password<input name="password" type="password" required></label>
+{% elif feature=='permissions' %}<label>Username<input name="username" required></label><label>Role<input name="role" placeholder="staff"></label><label class="full">Permissions<input name="permissions" placeholder="attendance,assignments,results"></label>
+{% elif feature=='portfolios' %}<label>Campus / Portfolio Name<input name="name" required></label><label>Code<input name="code" required></label><label>Status<select name="status"><option>Active</option><option>Inactive</option></select></label>{% endif %}
+<div class="full"><button type="submit">Save {{feature_title}}</button></div></form>{% endif %}
+
+{% if feature=='student-id' %}
+<div style="max-width:430px;margin:auto"><div class="iesc-card" style="border:2px solid #dbe3ec"><h2>{{rows[0].get('school','IESC')}}</h2><p><strong>{{rows[0].get('student_name','Student')}}</strong></p><p>Student ID: {{rows[0].get('student_id','—')}}</p><p>Class: {{rows[0].get('class_name','—')}} · {{rows[0].get('class_code','—')}}</p><button onclick="window.print()">Print ID</button></div></div>
+{% elif feature in ['analytics','early-warning','command','fees'] %}
+<table class="plus-table"><thead><tr>{% for k in (rows[0].keys() if rows else ['Information']) %}<th>{{k|replace('_',' ')|title}}</th>{% endfor %}</tr></thead><tbody>{% for row in rows %}<tr>{% for v in row.values() %}<td class="{% if v=='High' %}risk-high{% elif v=='Watch' %}risk-watch{% endif %}">{{v}}</td>{% endfor %}</tr>{% else %}<tr><td>No records available.</td></tr>{% endfor %}</tbody></table>
+{% else %}
+<table class="plus-table"><thead><tr>{% if rows %}{% for k in rows[0].keys() if k!='id' %}<th>{{k|replace('_',' ')|title}}</th>{% endfor %}{% else %}<th>Information</th>{% endif %}</tr></thead><tbody>{% for row in rows %}<tr>{% for k,v in row.items() if k!='id' %}<td>{{v}}</td>{% endfor %}</tr>{% else %}<tr><td>No records available yet.</td></tr>{% endfor %}</tbody></table>{% endif %}
+</div>
+{% endif %}
+</main></div></body></html>
