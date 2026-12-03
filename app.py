@@ -3111,6 +3111,16 @@ def delete_all_teachers():
     return redirect(url_for("teachers"))
 
 
+@app.route("/expenses/delete-all", methods=["POST"])
+@login_required
+def delete_all_expenses():
+
+    for expense_doc in get_portfolio_docs("expenses"):
+        expense_doc.reference.delete()
+
+    return redirect(url_for("expenses"))
+
+
 # ==========================================================
 # EXPENSES MANAGEMENT
 # ==========================================================
