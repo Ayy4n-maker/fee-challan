@@ -265,3 +265,48 @@ body.iesc-app{
     z-index:100003!important;
   }
 }
+
+
+/* Mobile now intentionally keeps the laptop layout: persistent sidebar,
+   desktop content widths and desktop navigation. Use horizontal scrolling
+   on narrow screens rather than replacing the interface with a drawer. */
+@media(max-width:760px){
+  html,body{min-width:1000px!important;overflow-x:auto!important}
+  body.iesc-app{min-height:100vh}
+  .iesc-shell{display:flex!important;min-width:1000px!important;min-height:100vh}
+  .iesc-sidebar,
+  body.iesc-app > .iesc-sidebar{
+    display:block!important;
+    position:fixed!important;
+    inset:0 auto 0 0!important;
+    width:250px!important;
+    height:100vh!important;
+    max-height:none!important;
+    padding:22px 16px!important;
+    overflow-y:auto!important;
+    transform:none!important;
+    transition:none!important;
+    z-index:100002!important;
+    pointer-events:auto!important;
+  }
+  .iesc-main{
+    display:block!important;
+    width:750px!important;
+    min-width:750px!important;
+    margin-left:250px!important;
+    padding:28px!important;
+  }
+  .iesc-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  .iesc-actions{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .iesc-topbar{align-items:center!important;padding:0!important}
+  .iesc-title{font-size:28px!important}
+  .iesc-user{display:flex!important}
+  .iesc-mobile-menu-button,
+  .iesc-mobile-overlay{display:none!important;pointer-events:none!important}
+  body.iesc-nav-open{overflow:auto!important}
+}
+@media(max-width:480px){
+  .iesc-main{padding:28px!important}
+  .iesc-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  .iesc-actions{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
