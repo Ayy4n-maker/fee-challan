@@ -3361,7 +3361,9 @@ from lms_portal import lms_bp
 app.register_blueprint(lms_bp)
 
 from lms_plus import plus_bp
+from lms_enterprise import enterprise_bp
 app.register_blueprint(plus_bp)
+app.register_blueprint(enterprise_bp)
 
 # Register the existing Excel backup routes on this same Flask app.
 import backup  # noqa: F401
