@@ -1,6 +1,7 @@
 from flask import Blueprint, render_template, request, redirect, url_for, session
 from datetime import date, datetime
 from firebase_config import get_firestore_db
+from werkzeug.security import check_password_hash, generate_password_hash
 
 plus_bp = Blueprint("lms_plus", __name__)
 
@@ -79,6 +80,19 @@ def _role_required():
         return redirect(url_for("home"))
     return None
 
+def _student_allowed_features():
+    return {"submissions", "analytics", "notifications", "messages", "library",
+            "quizzes", "achievements", "fees", "student-id"}
+
+def _feature_allowed_for_current_user(feature):
+    if _admin():
+        return True
+    if _staff():
+        return feature not in {"parents", "permissions", "audit", "portfolios"}
+    if _student():
+        return feature in _student_allowed_features()
+    return False
+
 @plus_bp.route("/lms-plus")
 def dashboard():
     guard = _role_required()
@@ -98,6 +112,8 @@ def feature(feature):
     if guard: return guard
     allowed = {f[1]: f[0] for f in FEATURES}
     if feature not in allowed: return "Feature not found", 404
+    if not _feature_allowed_for_current_user(feature):
+        return "Permission denied", 403
     rows = []
     if feature == "academic": rows = _docs("academic_terms")
     elif feature == "subjects": rows = _docs("subjects")
@@ -117,6 +133,26 @@ def feature(feature):
     elif feature == "early-warning": rows = _risk_rows()
     elif feature == "command": rows = _command_rows()
     elif feature == "student-id": rows = [_student_card()] if _student() else _docs("students")
+
+    if _student():
+        sid = session.get("student_user", {}).get("student_id", "")
+        username = session.get("student_user", {}).get("username", "")
+        student = next((s for s in _docs("students") if s.get("id") == sid), {})
+        class_id = student.get("class_id", "")
+        if feature == "submissions":
+            rows = [r for r in rows if r.get("student_id") == sid]
+        elif feature == "analytics":
+            rows = [r for r in rows if r.get("student") == student.get("student_name", student.get("name", ""))]
+        elif feature == "notifications":
+            allowed_audiences = {"all", "all students", str(sid).lower(), str(username).lower(),
+                                 str(student.get("class_name", "")).strip().lower(), str(class_id).lower()}
+            rows = [r for r in rows if str(r.get("audience", "")).strip().lower() in allowed_audiences]
+        elif feature == "messages":
+            allowed_recipients = {str(username).lower(), str(sid).lower(), "all", "all students"}
+            rows = [r for r in rows if str(r.get("recipient", "")).strip().lower() in allowed_recipients]
+        elif feature == "achievements":
+            rows = [r for r in rows if r.get("student_id") == sid]
+
     return render_template("lms_plus.html", mode="feature", feature=feature,
                            feature_title=allowed[feature], features=FEATURES,
                            rows=rows, counts={}, student=session.get("student_user", {}))
@@ -186,7 +222,7 @@ def save(feature):
     data = {k: request.form.get(k,"").strip() for k in fields}
     if not data.get(fields[0]): return redirect(url_for("lms_plus.feature", feature=feature))
     if feature == "permissions": data["permissions"] = [x.strip() for x in data["permissions"].split(",") if x.strip()]
-    if feature == "parents": data["password"] = request.form.get("password","").strip()
+    if feature == "parents": data["password"] = generate_password_hash(request.form.get("password","").strip())
     _add(collection, data); _audit("create", collection, str(data))
     return redirect(url_for("lms_plus.feature", feature=feature))
 
@@ -195,7 +231,8 @@ def grade_submission(submission_id):
     if not (_admin() or _staff()): return "Permission denied", 403
     ref = get_firestore_db().collection("assignment_submissions").document(submission_id)
     doc = ref.get()
-    if not doc.exists: return "Submission not found", 404
+    if not doc.exists or not _in_portfolio(doc.to_dict() or {}):
+        return "Submission not found", 404
     ref.update({"marks": request.form.get("marks","0"), "feedback": request.form.get("feedback",""), "status":"Graded", "graded_at":datetime.utcnow().isoformat()})
     _audit("grade", submission_id, request.form.get("marks","0"))
     return redirect(url_for("lms_plus.feature", feature="submissions"))
@@ -223,7 +260,23 @@ def parent_login():
     if request.method == "POST":
         uname=request.form.get("username","").strip().lower(); password=request.form.get("password","")
         for p in _docs("parent_accounts"):
-            if p.get("username","").lower()==uname and p.get("password")==password:
+            if p.get("username","").lower() != uname:
+                continue
+            stored_password = p.get("password", "")
+            matched = False
+            try:
+                matched = check_password_hash(stored_password, password)
+            except (ValueError, TypeError):
+                matched = False
+            if not matched and stored_password == password:
+                matched = True
+                try:
+                    get_firestore_db().collection("parent_accounts").document(p["id"]).update({
+                        "password": generate_password_hash(password)
+                    })
+                except Exception:
+                    pass
+            if matched:
                 session.clear(); session["parent_logged_in"]=True; session["parent_user"]=p; session["portfolio_id"]=p.get("portfolio_id",_pid())
                 return redirect(url_for("lms_plus.parent_portal"))
         return render_template("lms_plus.html", mode="login", error="Invalid parent credentials.", features=FEATURES, rows=[])
