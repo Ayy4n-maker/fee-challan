@@ -82,6 +82,7 @@
     document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
   }
   add();
+  setupMobileNav();
   if(document.readyState==="complete")hide();
   else window.addEventListener("load",hide,{once:true});
   window.addEventListener("pageshow",hide);
