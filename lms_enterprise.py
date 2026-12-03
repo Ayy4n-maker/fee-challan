@@ -126,6 +126,27 @@ def permission_save():
     if d.exists and (d.to_dict() or {}).get("portfolio_id") in (None,"",pid()): ref.update({"role":request.form.get("role","staff"),"permissions":[x.strip() for x in request.form.get("permissions","").split(",") if x.strip()]}); audit("permission_change","users",uid)
     return redirect(url_for("lms_enterprise.permissions"))
 
+@enterprise_bp.route("/lms-enterprise/validation")
+def validation():
+    if not allowed(): return redirect(url_for("home"))
+    conflicts=[]
+    tt=docs("lms_timetable")
+    for i,a in enumerate(tt):
+        for b in tt[i+1:]:
+            same_time=a.get("day")==b.get("day") and a.get("period")==b.get("period")
+            if same_time and a.get("teacher") and a.get("teacher")==b.get("teacher"):
+                conflicts.append({"type":"Teacher conflict","detail":f"{a.get('teacher')} is assigned to {a.get('subject')} and {b.get('subject')} at the same time."})
+            if same_time and a.get("room") and a.get("room")==b.get("room"):
+                conflicts.append({"type":"Room conflict","detail":f"Room {a.get('room')} is double-booked."})
+            if same_time and a.get("class_id") and a.get("class_id")==b.get("class_id"):
+                conflicts.append({"type":"Class conflict","detail":f"Class {a.get('class_id')} has overlapping lessons."})
+    return render_template("lms_enterprise.html",page="validation",metrics={},rows=conflicts,analytics=[],timeline=[])
+
+@enterprise_bp.route("/lms-enterprise/security")
+def security():
+    if not allowed(): return redirect(url_for("home"))
+    return render_template("lms_enterprise.html",page="security",metrics={},rows=[],analytics=[],timeline=[])
+
 @enterprise_bp.route("/lms-enterprise/restore")
 def restore():
     if not admin(): return redirect(url_for("home"))
