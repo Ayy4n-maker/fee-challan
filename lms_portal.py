@@ -34,10 +34,29 @@ def _docs(collection):
     return cache[collection]
 
 def _staff_classes():
+    """Return every class allocated to the logged-in teacher.
+
+    New allocations live in class_teachers so one teacher can teach multiple
+    subjects/classes. The old teacher_id field is kept as a backwards-compatible
+    class-teacher assignment for existing records.
+    """
     teacher_id = session.get("teacher_id", "")
     if not teacher_id:
         return []
-    return [d for d in _docs("classes") if (d.to_dict() or {}).get("teacher_id") == teacher_id]
+
+    assigned_ids = {
+        (d.to_dict() or {}).get("class_id")
+        for d in _docs("class_teachers")
+        if (d.to_dict() or {}).get("teacher_id") == teacher_id
+    }
+    assigned_ids.discard(None)
+    assigned_ids.discard("")
+
+    classes = [
+        d for d in _docs("classes")
+        if d.id in assigned_ids or (d.to_dict() or {}).get("teacher_id") == teacher_id
+    ]
+    return classes
 
 def _staff_class_ids():
     return {d.id for d in _staff_classes()}
@@ -122,10 +141,22 @@ def staff_lms():
         attendance=len(visible("attendance")), results=len(visible("results")),
         subjects=len(visible("subjects")))
 
+@lms_bp.route("/faculty/select-class", methods=["POST"])
+@_role_required("staff_logged_in")
+def faculty_select_class():
+    class_id = request.form.get("class_id", "").strip()
+    if class_id and class_id in _staff_class_ids():
+        session["active_class_id"] = class_id
+    else:
+        session.pop("active_class_id", None)
+    return redirect(request.form.get("next") or url_for("lms.faculty_classes"))
+
+
 @lms_bp.route("/faculty/classes")
 @_role_required("staff_logged_in")
 def faculty_classes():
     classes = []
+    teacher_id = session.get("teacher_id", "")
     student_docs = _staff_students()
     students_by_class = {}
     for sd in student_docs:
@@ -134,12 +165,34 @@ def faculty_classes():
             "name": student.get("student_name", student.get("name", "Student")),
             "id": sd.id,
         })
+
+    subjects_by_class = {}
+    for allocation_doc in _docs("class_teachers"):
+        allocation = allocation_doc.to_dict() or {}
+        if allocation.get("teacher_id") == teacher_id:
+            subjects_by_class.setdefault(allocation.get("class_id"), []).append(
+                allocation.get("subject_name", allocation.get("subject", "Subject"))
+            )
+
     for doc in _staff_classes():
         row = doc.to_dict() or {}
         row["id"] = doc.id
         row["students"] = students_by_class.get(doc.id, [])
+        row["subjects"] = sorted(set(subjects_by_class.get(doc.id, [])))
         classes.append(row)
-    return render_template("faculty_classes.html", classes=classes, teacher_name=session.get("display_name", "Faculty"))
+
+    active_id = session.get("active_class_id", "")
+    if active_id not in {c["id"] for c in classes}:
+        active_id = classes[0]["id"] if classes else ""
+        if active_id:
+            session["active_class_id"] = active_id
+    classes.sort(key=lambda row: (0 if row["id"] == active_id else 1, str(row.get("class_name", ""))))
+    return render_template(
+        "faculty_classes.html",
+        classes=classes,
+        teacher_name=session.get("display_name", "Faculty"),
+        active_class_id=active_id
+    )
 
 @lms_bp.route("/student-login", methods=["GET","POST"])
 def student_login():
@@ -517,6 +570,7 @@ def lms_classes():
                     return redirect(url_for("lms.lms_classes", saved="class"))
 
         elif action == "assign_teacher":
+            # Backwards-compatible single class-teacher assignment.
             class_id = request.form.get("class_id", "").strip()
             teacher_id = request.form.get("teacher_id", "").strip()
             class_ref = db.collection("classes").document(class_id)
@@ -535,7 +589,67 @@ def lms_classes():
                         teacher_name = teacher_data.get("teacher_name", teacher_data.get("name", "Teacher"))
                 if not error:
                     class_ref.update({"teacher_id": teacher_id, "teacher_name": teacher_name})
+                    if teacher_id:
+                        db.collection("class_teachers").add({
+                            "class_id": class_id,
+                            "teacher_id": teacher_id,
+                            "subject_name": "Class Teacher",
+                            "portfolio_id": _portfolio_id(),
+                            "created_at": date.today().isoformat(),
+                        })
                     return redirect(url_for("lms.lms_classes", saved="teacher"))
+
+        elif action == "assign_subject_teacher":
+            class_id = request.form.get("class_id", "").strip()
+            teacher_id = request.form.get("teacher_id", "").strip()
+            subject_name = request.form.get("subject_name", "").strip()
+            class_ref = db.collection("classes").document(class_id)
+            teacher_ref = db.collection("teachers").document(teacher_id)
+
+            class_doc = class_ref.get()
+            teacher_doc = teacher_ref.get()
+            if not class_doc.exists or not _in_portfolio(class_doc.to_dict() or {}):
+                error = "Select a valid class."
+            elif not teacher_doc.exists or not _in_portfolio(teacher_doc.to_dict() or {}):
+                error = "Select a valid faculty member."
+            elif not subject_name:
+                error = "Enter or select a subject."
+            else:
+                existing = [
+                    d.to_dict() or {} for d in _docs("class_teachers")
+                    if (d.to_dict() or {}).get("teacher_id") == teacher_id
+                ]
+                distinct_classes = {
+                    row.get("class_id") for row in existing if row.get("class_id")
+                }
+                duplicate = any(
+                    row.get("class_id") == class_id
+                    and str(row.get("subject_name", row.get("subject", ""))).strip().lower() == subject_name.lower()
+                    for row in existing
+                )
+                if duplicate:
+                    error = "This teacher is already assigned to this class for that subject."
+                elif class_id not in distinct_classes and len(distinct_classes) >= 10:
+                    error = "A teacher can be assigned to a maximum of 10 sections/classes."
+                else:
+                    teacher_data = teacher_doc.to_dict() or {}
+                    db.collection("class_teachers").add({
+                        "class_id": class_id,
+                        "teacher_id": teacher_id,
+                        "teacher_name": teacher_data.get("teacher_name", teacher_data.get("name", "Teacher")),
+                        "subject_name": subject_name,
+                        "portfolio_id": _portfolio_id(),
+                        "created_at": date.today().isoformat(),
+                    })
+                    return redirect(url_for("lms.lms_classes", saved="allocation"))
+
+        elif action == "remove_subject_teacher":
+            allocation_id = request.form.get("allocation_id", "").strip()
+            ref = db.collection("class_teachers").document(allocation_id)
+            doc = ref.get()
+            if doc.exists and _in_portfolio(doc.to_dict() or {}):
+                ref.delete()
+                return redirect(url_for("lms.lms_classes", saved="removed"))
 
         elif action == "assign_student":
             student_id = request.form.get("student_id", "").strip()
@@ -583,6 +697,24 @@ def lms_classes():
         row["id"] = doc.id
         teachers.append(row)
 
+    subjects = []
+    for doc in _docs("subjects"):
+        row = doc.to_dict() or {}
+        row["id"] = doc.id
+        row["label"] = row.get("name", row.get("subject", row.get("title", "")))
+        if row["label"]:
+            subjects.append(row)
+
+    allocations = []
+    for doc in _docs("class_teachers"):
+        row = doc.to_dict() or {}
+        row["id"] = doc.id
+        allocations.append(row)
+
+    teacher_load = {}
+    for row in allocations:
+        teacher_load[row.get("teacher_id")] = teacher_load.get(row.get("teacher_id"), 0) + (1 if row.get("class_id") else 0)
+
     students = []
     for doc in _docs("students"):
         row = doc.to_dict() or {}
@@ -590,8 +722,20 @@ def lms_classes():
         row["student_name"] = row.get("student_name", row.get("name", "Student"))
         students.append(row)
 
-    return render_template("lms_classes.html", classes=classes, teachers=teachers, students=students,
-                           error=error, saved=request.args.get("saved", ""))
+    for row in allocations:
+        row["teacher_load"] = teacher_load.get(row.get("teacher_id"), 0)
+
+    return render_template(
+        "lms_classes.html",
+        classes=classes,
+        teachers=teachers,
+        students=students,
+        subjects=subjects,
+        allocations=allocations,
+        teacher_load=teacher_load,
+        error=error,
+        saved=request.args.get("saved", "")
+    )
 
 
 @lms_bp.route("/lms/performance")
