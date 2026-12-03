@@ -29,6 +29,14 @@ FEATURES = [
 def _pid():
     return session.get("portfolio_id", "default_portfolio")
 
+def _in_portfolio(row):
+    """Return True when a Firestore row belongs to the active portfolio."""
+    row = row or {}
+    pid = _pid()
+    if pid == "default_portfolio":
+        return row.get("portfolio_id") in (None, "", "default_portfolio")
+    return row.get("portfolio_id") == pid
+
 def _admin():
     return session.get("admin_logged_in") is True
 
@@ -60,6 +68,7 @@ def _docs(name):
 def _add(name, data):
     data = dict(data)
     data.setdefault("portfolio_id", _pid())
+    data.setdefault("created_by", session.get("username", session.get("student_user", {}).get("username", "user")))
     data.setdefault("created_at", datetime.utcnow().isoformat())
     return get_firestore_db().collection(name).add(data)
 
@@ -249,7 +258,7 @@ def delete_feature_record(feature):
         row = doc.to_dict() or {} if doc.exists else {}
         can_delete = doc.exists and _in_portfolio(row) and (
             session.get("admin_logged_in") is True or
-            row.get("created_by") == session.get("username")
+            session.get("staff_logged_in") is True
         )
         if can_delete:
             ref.delete()
@@ -274,8 +283,9 @@ def delete_all_feature_records(feature):
     if not collection:
         return redirect(url_for("lms_plus.feature", feature=feature))
     docs = _docs(collection)
-    if session.get("staff_logged_in") is True:
-        docs = [d for d in docs if d.get("created_by") == session.get("username")]
+    # Staff can manage the records visible in their active portfolio.
+    # _docs() already applies the portfolio boundary, so this also works
+    # for older records that were created before created_by was added.
     for row in docs:
         get_firestore_db().collection(collection).document(row["id"]).delete()
     _audit("delete_all", collection, str(len(docs)))
