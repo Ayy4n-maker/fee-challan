@@ -125,3 +125,25 @@ body.iesc-app{
 }
 @media(min-width:761px){.iesc-mobile-menu-button,.iesc-mobile-overlay{display:none!important}}
 @media(prefers-reduced-motion:reduce){.iesc-sidebar,.iesc-mobile-overlay{transition:none!important}}
+@media(max-width:760px){
+  html,body{max-width:100%;overflow-x:hidden}
+  .iesc-main{width:100%;min-width:0;padding-left:14px;padding-right:14px}
+  .iesc-topbar{width:100%;min-width:0}
+  .iesc-title{line-height:1.15;overflow-wrap:anywhere}
+  .iesc-subtitle{line-height:1.45}
+  .iesc-panel{padding:15px}
+  .iesc-actions{width:100%}
+  .iesc-action{min-width:0}
+  .iesc-action strong,.iesc-action span{overflow-wrap:anywhere}
+  .iesc-table-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .iesc-table{min-width:620px}
+  .plus-table{display:block;width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;white-space:nowrap}
+}
+@media(max-width:480px){
+  .iesc-main{padding-left:12px;padding-right:12px}
+  .iesc-topbar{padding-left:48px;gap:10px}
+  .iesc-title{font-size:21px}
+  .iesc-panel{padding:13px}
+  .iesc-stat{min-height:112px;padding:15px}
+  .iesc-mobile-menu-button{top:11px;left:11px}
+}
