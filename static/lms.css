@@ -125,7 +125,7 @@ body.iesc-app{
   .iesc-sidebar .iesc-nav a:active{transform:scale(.985)}
   .iesc-sidebar > nav{padding-left:2px;padding-right:2px}
   .iesc-sidebar > nav a{min-height:46px;padding:12px 13px}
-  body.iesc-nav-open{overflow:hidden;touch-action:none}
+  body.iesc-nav-open{overflow:hidden}
   body.iesc-nav-open .iesc-sidebar{transform:translate3d(0,0,0)}
   /* Keep the close control attached to the drawer edge while it is open. */
   body.iesc-nav-open .iesc-mobile-menu-button{
@@ -225,6 +225,10 @@ body.iesc-app{
     pointer-events:auto!important;
     z-index:2147483000!important;
   }
-  .iesc-sidebar a{touch-action:manipulation;-webkit-tap-highlight-color:rgba(96,165,250,.18)}
+  .iesc-sidebar a{
+    touch-action:pan-y;
+    pointer-events:auto!important;
+    -webkit-tap-highlight-color:rgba(96,165,250,.18)
+  }
 }
 @media(min-width:761px){.iesc-mobile-menu-button,.iesc-mobile-overlay{pointer-events:none!important}}
