@@ -3098,15 +3098,19 @@ def delete_all_teachers():
     db = get_firestore_db()
     docs = get_portfolio_docs("teachers")
 
-    for teacher_doc in docs:
-        teacher_doc.reference.delete()
-
-    # Remove any LMS class/subject allocations belonging to deleted teachers.
     teacher_ids = {doc.id for doc in docs}
+
+    # Remove linked LMS faculty accounts and class/subject allocations too.
     if teacher_ids:
+        for user_doc in get_portfolio_docs("users"):
+            if (user_doc.to_dict() or {}).get("teacher_id") in teacher_ids:
+                user_doc.reference.delete()
         for allocation in get_portfolio_docs("class_teachers"):
             if (allocation.to_dict() or {}).get("teacher_id") in teacher_ids:
                 allocation.reference.delete()
+
+    for teacher_doc in docs:
+        teacher_doc.reference.delete()
 
     return redirect(url_for("teachers"))
 
