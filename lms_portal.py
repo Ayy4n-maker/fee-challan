@@ -199,11 +199,25 @@ def faculty_classes():
         if active_id:
             session["active_class_id"] = active_id
     classes.sort(key=lambda row: (0 if row["id"] == active_id else 1, str(row.get("class_name", ""))))
+    active_subject = session.get("active_subject", "")
+    if active_id:
+        valid_subjects = next(
+            (c.get("subjects", []) for c in classes if c.get("id") == active_id),
+            []
+        )
+        if active_subject not in valid_subjects:
+            active_subject = valid_subjects[0] if valid_subjects else ""
+            if active_subject:
+                session["active_subject"] = active_subject
+            else:
+                session.pop("active_subject", None)
+
     return render_template(
         "faculty_classes.html",
         classes=classes,
         teacher_name=session.get("display_name", "Faculty"),
-        active_class_id=active_id
+        active_class_id=active_id,
+        active_subject=active_subject
     )
 
 @lms_bp.route("/student-login", methods=["GET","POST"])
