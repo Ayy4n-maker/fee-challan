@@ -15,12 +15,12 @@
 <nav class="iesc-nav"><div class="iesc-nav-label">LMS</div>
 <a href="/lms-plus">🏠 <span>Command Centre</span></a>
 <a href="/admin-lms">◀ <span>Classic LMS</span></a>
-{% for label,key,desc in features %}<a href="/lms-plus/{{key}}">▣ <span>{{label}}</span></a>{% endfor %}
+{% for label,key,desc in features %}{% if key != "portfolios" or session.get("admin_logged_in") %}<a href="/lms-plus/{{key}}">▣ <span>{{label}}</span></a>{% endif %}{% endfor %}
 {% if session.get('student_logged_in') %}<a href="/student">🎓 <span>Student Portal</span></a>{% endif %}
 {% if session.get('parent_logged_in') %}<a href="/parent">👨‍👩‍👧 <span>Parent Portal</span></a>{% endif %}
 <a href="/lms-plus/logout">🚪 <span>Logout</span></a></nav></aside>
 <main class="iesc-main">
-<div class="iesc-topbar"><div><div class="iesc-eyebrow">IESC LMS</div><h1 class="iesc-title">{{ feature_title|default("LMS Command Centre") }}</h1><div class="iesc-subtitle">A unified academic workspace using the existing IESC design, theme and authentication structure.</div></div>
+<div class="iesc-topbar"><div><div class="iesc-eyebrow">IESC LMS</div><h1 class="iesc-title">{{ feature_title|default("LMS Command Centre") }}</h1><div class="iesc-subtitle"></div></div>
 <div class="iesc-user"><div class="iesc-avatar">{{ session.get('display_name',session.get('username','I'))[:1]|upper }}</div><div><strong>{{ session.get('display_name',session.get('username','IESC User')) }}</strong><div style="font-size:10px;color:#64748b">{{ session.get('school_name','Irshad Educational Academy') }}</div></div></div></div>
 
 {% if mode=="login" %}
