@@ -428,6 +428,7 @@ def lms_manage(collection):
         if is_staff and collection in ("assignments", "attendance", "results"):
             active_class_id = selected_class_id or session.get("active_class_id", "")
             if active_class_id in _staff_class_ids():
+                selected_class_id = active_class_id
                 session["active_class_id"] = active_class_id
                 allocation = _staff_allocation_for(active_class_id, selected_subject)
                 if allocation:
