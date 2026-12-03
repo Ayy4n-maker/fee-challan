@@ -799,6 +799,24 @@ def lms_classes():
                 class_doc.reference.delete()
             return redirect(url_for("lms.lms_classes", saved="deleted_all"))
 
+        elif action == "delete_all_allocations":
+            for allocation in _docs("class_teachers"):
+                allocation.reference.delete()
+            return redirect(url_for("lms.lms_classes", saved="deleted_all_allocations"))
+
+        elif action == "unassign_student":
+            student_id = request.form.get("student_id", "").strip()
+            student_ref = db.collection("students").document(student_id)
+            student_doc = student_ref.get()
+            if student_doc.exists and _in_portfolio(student_doc.to_dict() or {}):
+                student_ref.update({"class_id": "", "class_name": "", "class_code": ""})
+                return redirect(url_for("lms.lms_classes", saved="unassigned"))
+
+        elif action == "unassign_all_students":
+            for student_doc in _docs("students"):
+                student_doc.reference.update({"class_id": "", "class_name": "", "class_code": ""})
+            return redirect(url_for("lms.lms_classes", saved="unassigned_all"))
+
         elif action == "remove_subject_teacher":
             allocation_id = request.form.get("allocation_id", "").strip()
             ref = db.collection("class_teachers").document(allocation_id)
