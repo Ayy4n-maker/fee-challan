@@ -1,0 +1,248 @@
+from flask import Blueprint, render_template, request, redirect, url_for, session
+from datetime import date, datetime
+from firebase_config import get_firestore_db
+
+plus_bp = Blueprint("lms_plus", __name__)
+
+FEATURES = [
+    ("Academic Year & Terms", "academic", "Manage sessions, terms and active academic period."),
+    ("Subjects", "subjects", "Central subject catalogue with class mapping."),
+    ("Timetable", "timetable", "Build class schedules by day, period, room and teacher."),
+    ("Assignment Submissions", "submissions", "Students submit work; teachers grade and return it."),
+    ("Performance Analytics", "analytics", "Attendance, grades, completion and risk indicators."),
+    ("Notifications", "notifications", "School-wide, class and student notifications."),
+    ("Messaging", "messages", "Simple role-based internal communication."),
+    ("Digital Library", "library", "Notes, links, documents and learning resources."),
+    ("Online Quizzes", "quizzes", "Create quizzes and record student attempts."),
+    ("Achievements", "achievements", "Badges and academic/co-curricular recognition."),
+    ("Parent Portal", "parents", "Parent accounts and linked student progress."),
+    ("Fee Integration", "fees", "LMS view of the existing fee/payment records."),
+    ("Digital Student ID", "student-id", "Printable student identity card view."),
+    ("Command Centre", "command", "School-wide operational overview."),
+    ("Early Warning", "early-warning", "Identify attendance, grade and submission risks."),
+    ("Permissions", "permissions", "Per-account feature permissions."),
+    ("Audit Log", "audit", "Track important LMS administration actions."),
+    ("Portfolios / Campuses", "portfolios", "Multi-campus/portfolio structure using existing portfolio_id.")
+]
+
+def _pid():
+    return session.get("portfolio_id", "default_portfolio")
+
+def _admin():
+    return session.get("admin_logged_in") is True
+
+def _staff():
+    return session.get("staff_logged_in") is True
+
+def _student():
+    return session.get("student_logged_in") is True
+
+def _allowed():
+    return _admin() or _staff() or _student()
+
+def _docs(name):
+    db = get_firestore_db()
+    docs = db.collection(name).get()
+    pid = _pid()
+    out = []
+    for d in docs:
+        row = d.to_dict() or {}
+        if pid == "default_portfolio":
+            ok = row.get("portfolio_id") in (None, "", "default_portfolio")
+        else:
+            ok = row.get("portfolio_id") == pid
+        if ok:
+            row["id"] = d.id
+            out.append(row)
+    return out
+
+def _add(name, data):
+    data = dict(data)
+    data.setdefault("portfolio_id", _pid())
+    data.setdefault("created_at", datetime.utcnow().isoformat())
+    return get_firestore_db().collection(name).add(data)
+
+def _audit(action, target="", detail=""):
+    if not _allowed():
+        return
+    try:
+        _add("lms_audit_logs", {
+            "actor": session.get("username", session.get("student_user", {}).get("username", "user")),
+            "role": "admin" if _admin() else ("staff" if _staff() else "student"),
+            "action": action, "target": target, "detail": detail,
+        })
+    except Exception:
+        pass
+
+def _role_required():
+    if not _allowed():
+        return redirect(url_for("home"))
+    return None
+
+@plus_bp.route("/lms-plus")
+def dashboard():
+    guard = _role_required()
+    if guard: return guard
+    counts = {
+        "students": len(_docs("students")), "teachers": len(_docs("teachers")),
+        "classes": len(_docs("classes")), "subjects": len(_docs("subjects")),
+        "assignments": len(_docs("assignments")), "submissions": len(_docs("assignment_submissions")),
+        "notifications": len(_docs("lms_notifications")), "quizzes": len(_docs("lms_quizzes")),
+        "materials": len(_docs("lms_library")), "messages": len(_docs("lms_messages")),
+    }
+    return render_template("lms_plus.html", mode="dashboard", features=FEATURES, counts=counts, rows=[])
+
+@plus_bp.route("/lms-plus/<feature>")
+def feature(feature):
+    guard = _role_required()
+    if guard: return guard
+    allowed = {f[1]: f[0] for f in FEATURES}
+    if feature not in allowed: return "Feature not found", 404
+    rows = []
+    if feature == "academic": rows = _docs("academic_terms")
+    elif feature == "subjects": rows = _docs("subjects")
+    elif feature == "timetable": rows = _docs("lms_timetable")
+    elif feature == "submissions": rows = _docs("assignment_submissions")
+    elif feature == "notifications": rows = _docs("lms_notifications")
+    elif feature == "messages": rows = _docs("lms_messages")
+    elif feature == "library": rows = _docs("lms_library")
+    elif feature == "quizzes": rows = _docs("lms_quizzes")
+    elif feature == "achievements": rows = _docs("lms_achievements")
+    elif feature == "parents": rows = _docs("parent_accounts")
+    elif feature == "permissions": rows = _docs("lms_permissions")
+    elif feature == "audit": rows = _docs("lms_audit_logs")
+    elif feature == "portfolios": rows = _docs("lms_portfolios")
+    elif feature == "analytics": rows = _analytics()
+    elif feature == "fees": rows = _fee_rows()
+    elif feature == "early-warning": rows = _risk_rows()
+    elif feature == "command": rows = _command_rows()
+    elif feature == "student-id": rows = [_student_card()] if _student() else _docs("students")
+    return render_template("lms_plus.html", mode="feature", feature=feature,
+                           feature_title=allowed[feature], features=FEATURES,
+                           rows=rows, counts={}, student=session.get("student_user", {}))
+
+def _analytics():
+    students = _docs("students"); results = _docs("results"); attendance = _docs("attendance")
+    out = []
+    for s in students:
+        sid = s.get("id")
+        rr = [r for r in results if r.get("student_id") == sid]
+        aa = [a for a in attendance if a.get("student_id") == sid]
+        marks = [float(r.get("marks", r.get("score", 0)) or 0) for r in rr]
+        present = sum(1 for a in aa if str(a.get("status","")).upper() in ("PRESENT","P","1","TRUE"))
+        ar = round(present/len(aa)*100) if aa else 0
+        avg = round(sum(marks)/len(marks), 1) if marks else 0
+        out.append({"student": s.get("student_name", s.get("name","Student")), "class": s.get("class_name","—"),
+                    "attendance": ar, "average": avg, "results": len(rr)})
+    return sorted(out, key=lambda x: (x["attendance"], x["average"]))
+
+def _risk_rows():
+    rows = _analytics()
+    for r in rows:
+        r["risk"] = "High" if r["attendance"] < 60 or (r["results"] and r["average"] < 40) else ("Watch" if r["attendance"] < 75 or (r["results"] and r["average"] < 55) else "Healthy")
+    return [r for r in rows if r["risk"] != "Healthy"]
+
+def _fee_rows():
+    if not _student(): return _docs("fee_payments")
+    sid = session.get("student_user", {}).get("student_id")
+    return [r for r in _docs("fee_payments") if r.get("student_id") == sid]
+
+def _student_card():
+    u = session.get("student_user", {})
+    sid = u.get("student_id")
+    for s in _docs("students"):
+        if s.get("id") == sid:
+            return {"id": sid, "student_name": s.get("student_name", s.get("name","Student")),
+                    "student_id": s.get("serial_id", sid[:8]), "class_name": s.get("class_name","—"),
+                    "class_code": s.get("class_code","—"), "school": session.get("school_name","Irshad Educational Academy")}
+    return u
+
+def _command_rows():
+    return [{"metric":"Students","value":len(_docs("students"))},{"metric":"Teachers","value":len(_docs("teachers"))},
+            {"metric":"Classes","value":len(_docs("classes"))},{"metric":"Subjects","value":len(_docs("subjects"))},
+            {"metric":"Assignments","value":len(_docs("assignments"))},{"metric":"Submissions","value":len(_docs("assignment_submissions"))},
+            {"metric":"Quiz Bank","value":len(_docs("lms_quizzes"))},{"metric":"Notifications","value":len(_docs("lms_notifications"))}]
+
+@plus_bp.route("/lms-plus/<feature>/save", methods=["POST"])
+def save(feature):
+    guard = _role_required()
+    if guard: return guard
+    if not (_admin() or _staff()): return "Permission denied", 403
+    maps = {
+      "academic": ("academic_terms", ["name","start_date","end_date","status"]),
+      "subjects": ("subjects", ["name","code","description"]),
+      "timetable": ("lms_timetable", ["class_id","subject","teacher","day","period","room"]),
+      "notifications": ("lms_notifications", ["title","message","audience"]),
+      "messages": ("lms_messages", ["recipient","subject","message"]),
+      "library": ("lms_library", ["title","subject","description","resource_url"]),
+      "quizzes": ("lms_quizzes", ["title","subject","class_id","total_marks","duration_minutes"]),
+      "achievements": ("lms_achievements", ["student_id","title","description","date"]),
+      "parents": ("parent_accounts", ["parent_name","username","student_id"]),
+      "permissions": ("lms_permissions", ["username","role","permissions"]),
+      "portfolios": ("lms_portfolios", ["name","code","status"]),
+    }
+    if feature not in maps: return redirect(url_for("lms_plus.feature", feature=feature))
+    collection, fields = maps[feature]
+    data = {k: request.form.get(k,"").strip() for k in fields}
+    if not data.get(fields[0]): return redirect(url_for("lms_plus.feature", feature=feature))
+    if feature == "permissions": data["permissions"] = [x.strip() for x in data["permissions"].split(",") if x.strip()]
+    _add(collection, data); _audit("create", collection, str(data))
+    return redirect(url_for("lms_plus.feature", feature=feature))
+
+@plus_bp.route("/lms-plus/submissions/<submission_id>/grade", methods=["POST"])
+def grade_submission(submission_id):
+    if not (_admin() or _staff()): return "Permission denied", 403
+    ref = get_firestore_db().collection("assignment_submissions").document(submission_id)
+    doc = ref.get()
+    if not doc.exists: return "Submission not found", 404
+    ref.update({"marks": request.form.get("marks","0"), "feedback": request.form.get("feedback",""), "status":"Graded", "graded_at":datetime.utcnow().isoformat()})
+    _audit("grade", submission_id, request.form.get("marks","0"))
+    return redirect(url_for("lms_plus.feature", feature="submissions"))
+
+@plus_bp.route("/lms-plus/assignments/<assignment_id>/submit", methods=["POST"])
+def submit_assignment(assignment_id):
+    if not _student(): return redirect(url_for("lms.student_login"))
+    student_id = session.get("student_user", {}).get("student_id")
+    _add("assignment_submissions", {"assignment_id":assignment_id,"student_id":student_id,
+                                    "submission_text":request.form.get("submission_text","").strip(),
+                                    "status":"Submitted","submitted_at":datetime.utcnow().isoformat()})
+    _audit("submit", assignment_id, student_id or "")
+    return redirect(url_for("lms_plus.feature", feature="submissions"))
+
+@plus_bp.route("/lms-plus/quizzes/<quiz_id>/attempt", methods=["POST"])
+def quiz_attempt(quiz_id):
+    if not _student(): return redirect(url_for("lms.student_login"))
+    answers = {k:v for k,v in request.form.items() if k.startswith("q_")}
+    _add("lms_quiz_attempts", {"quiz_id":quiz_id,"student_id":session.get("student_user",{}).get("student_id"),
+                               "answers":answers,"submitted_at":datetime.utcnow().isoformat()})
+    return redirect(url_for("lms_plus.feature", feature="quizzes"))
+
+@plus_bp.route("/parent-login", methods=["GET","POST"])
+def parent_login():
+    if request.method == "POST":
+        uname=request.form.get("username","").strip().lower(); password=request.form.get("password","")
+        for p in _docs("parent_accounts"):
+            if p.get("username","").lower()==uname and p.get("password")==password:
+                session.clear(); session["parent_logged_in"]=True; session["parent_user"]=p; session["portfolio_id"]=p.get("portfolio_id",_pid())
+                return redirect(url_for("lms_plus.parent_portal"))
+        return render_template("lms_plus.html", mode="login", error="Invalid parent credentials.", features=FEATURES, rows=[])
+    return render_template("lms_plus.html", mode="login", features=FEATURES, rows=[])
+
+@plus_bp.route("/parent")
+def parent_portal():
+    if session.get("parent_logged_in") is not True: return redirect(url_for("lms_plus.parent_login"))
+    p=session.get("parent_user",{}); sid=p.get("student_id")
+    student=next((s for s in _docs("students") if s.get("id")==sid), {})
+    results=[r for r in _docs("results") if r.get("student_id")==sid]
+    attendance=[a for a in _docs("attendance") if a.get("student_id")==sid]
+    return render_template("lms_plus.html", mode="parent", features=FEATURES, rows=results, student=student, attendance=attendance)
+
+@plus_bp.route("/lms-plus/student-id")
+def student_id():
+    if not _student(): return redirect(url_for("lms.student_login"))
+    return redirect(url_for("lms_plus.feature", feature="student-id"))
+
+@plus_bp.route("/lms-plus/logout")
+def logout():
+    for k in ("parent_logged_in","parent_user"): session.pop(k,None)
+    return redirect(url_for("home"))
