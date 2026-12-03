@@ -67,15 +67,17 @@
     button.type="button";
     button.className="iesc-mobile-menu-button";
     button.setAttribute("aria-label","Open navigation");
+    button.setAttribute("aria-controls","iesc-mobile-navigation");
     button.setAttribute("aria-expanded","false");
     button.innerHTML="☰";
+    sidebar.id=sidebar.id||"iesc-mobile-navigation";
     var overlay=document.createElement("div");
     overlay.className="iesc-mobile-overlay";
     overlay.setAttribute("aria-hidden","true");
     document.body.appendChild(button);
     document.body.appendChild(overlay);
-    function close(){document.body.classList.remove("iesc-nav-open");button.setAttribute("aria-expanded","false");button.innerHTML="☰";}
-    function toggle(){var open=!document.body.classList.contains("iesc-nav-open");if(open){document.body.classList.add("iesc-nav-open");button.setAttribute("aria-expanded","true");button.innerHTML="×";}else close();}
+    function close(){document.body.classList.remove("iesc-nav-open");button.setAttribute("aria-expanded","false");button.setAttribute("aria-label","Open navigation");button.innerHTML="☰";}
+    function toggle(){var open=!document.body.classList.contains("iesc-nav-open");if(open){document.body.classList.add("iesc-nav-open");button.setAttribute("aria-expanded","true");button.setAttribute("aria-label","Close navigation");button.innerHTML="×";setTimeout(function(){var first=sidebar.querySelector("a[href]");if(first)first.focus();},20);}else close();}
     button.addEventListener("click",toggle);
     overlay.addEventListener("click",close);
     sidebar.addEventListener("click",function(e){if(e.target.closest("a[href]"))close();});
