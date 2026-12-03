@@ -399,6 +399,7 @@ def lms_accounts():
         password = request.form.get("password", "")
         email = request.form.get("email", "").strip().lower()
         class_name = request.form.get("class_name", "").strip()
+        class_id = request.form.get("class_id", "").strip()
         if role not in ("admin", "staff", "student"):
             error = "Choose a valid account type."
         elif not name or not username or not password:
@@ -421,16 +422,28 @@ def lms_accounts():
                     "created_at": date.today().isoformat(),
                 }
                 if role == "student":
-                    student_ref = db.collection("students").document()
-                    student_ref.set({
-                        "student_name": name,
-                        "name": name,
-                        "email": email,
-                        "class_name": class_name,
-                        "portfolio_id": _portfolio_id(),
-                        "created_at": date.today().isoformat(),
-                    })
-                    account["student_id"] = student_ref.id
+                    selected_class = None
+                    if class_id:
+                        class_doc = db.collection("classes").document(class_id).get()
+                        if not class_doc.exists or not _in_portfolio(class_doc.to_dict() or {}):
+                            error = "Select a valid class."
+                        else:
+                            selected_class = class_doc.to_dict() or {}
+                    if error:
+                        pass
+                    else:
+                        student_ref = db.collection("students").document()
+                        student_ref.set({
+                            "student_name": name,
+                            "name": name,
+                            "email": email,
+                            "class_name": (selected_class or {}).get("class_name", class_name),
+                            "class_code": (selected_class or {}).get("class_code", ""),
+                            "class_id": class_id,
+                            "portfolio_id": _portfolio_id(),
+                            "created_at": date.today().isoformat(),
+                        })
+                        account["student_id"] = student_ref.id
                 elif role == "staff":
                     teacher_ref = db.collection("teachers").document()
                     teacher_ref.set({
@@ -441,8 +454,9 @@ def lms_accounts():
                         "created_at": date.today().isoformat(),
                     })
                     account["teacher_id"] = teacher_ref.id
-                db.collection("users").add(account)
-                return redirect(url_for("lms.lms_accounts", created="1"))
+                if not error:
+                    db.collection("users").add(account)
+                    return redirect(url_for("lms.lms_accounts", created="1"))
 
     users = []
     for doc in _docs("users"):
@@ -450,7 +464,21 @@ def lms_accounts():
         u["id"] = doc.id
         users.append(u)
     users.sort(key=lambda u: (u.get("role", ""), u.get("name", u.get("username", "")).lower()))
-    return render_template("lms_accounts.html", users=users, error=error, created=request.args.get("created") == "1")
+
+    classes = []
+    for doc in _docs("classes"):
+        row = doc.to_dict() or {}
+        row["id"] = doc.id
+        classes.append(row)
+    classes.sort(key=lambda row: str(row.get("class_name", "")).lower())
+
+    return render_template(
+        "lms_accounts.html",
+        users=users,
+        classes=classes,
+        error=error,
+        created=request.args.get("created") == "1"
+    )
 
 
 
