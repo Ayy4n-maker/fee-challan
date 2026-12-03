@@ -226,6 +226,62 @@ def save(feature):
     _add(collection, data); _audit("create", collection, str(data))
     return redirect(url_for("lms_plus.feature", feature=feature))
 
+@plus_bp.route("/lms-plus/<feature>/delete", methods=["POST"])
+def delete_feature_record(feature):
+    if not session.get("admin_logged_in") and not session.get("staff_logged_in"):
+        return redirect(url_for("home"))
+    if not _feature_allowed_for_current_user(feature):
+        return redirect(url_for("lms_plus.feature", feature=feature))
+    maps = {
+        "academic": "academic_terms", "subjects": "subjects", "timetable": "lms_timetable",
+        "notifications": "lms_notifications", "messages": "lms_messages", "library": "lms_library",
+        "quizzes": "lms_quizzes", "achievements": "lms_achievements", "parents": "parent_accounts",
+        "permissions": "lms_permissions", "audit": "lms_audit_logs", "portfolios": "lms_portfolios",
+        "submissions": "assignment_submissions"
+    }
+    collection = maps.get(feature)
+    if not collection:
+        return redirect(url_for("lms_plus.feature", feature=feature))
+    doc_id = request.form.get("doc_id", "").strip()
+    if doc_id:
+        ref = get_firestore_db().collection(collection).document(doc_id)
+        doc = ref.get()
+        row = doc.to_dict() or {} if doc.exists else {}
+        can_delete = doc.exists and _in_portfolio(row) and (
+            session.get("admin_logged_in") is True or
+            row.get("created_by") == session.get("username")
+        )
+        if can_delete:
+            ref.delete()
+            _audit("delete", collection, doc_id)
+    return redirect(url_for("lms_plus.feature", feature=feature))
+
+
+@plus_bp.route("/lms-plus/<feature>/delete-all", methods=["POST"])
+def delete_all_feature_records(feature):
+    if not session.get("admin_logged_in") and not session.get("staff_logged_in"):
+        return redirect(url_for("home"))
+    if not _feature_allowed_for_current_user(feature):
+        return redirect(url_for("lms_plus.feature", feature=feature))
+    maps = {
+        "academic": "academic_terms", "subjects": "subjects", "timetable": "lms_timetable",
+        "notifications": "lms_notifications", "messages": "lms_messages", "library": "lms_library",
+        "quizzes": "lms_quizzes", "achievements": "lms_achievements", "parents": "parent_accounts",
+        "permissions": "lms_permissions", "audit": "lms_audit_logs", "portfolios": "lms_portfolios",
+        "submissions": "assignment_submissions"
+    }
+    collection = maps.get(feature)
+    if not collection:
+        return redirect(url_for("lms_plus.feature", feature=feature))
+    docs = _docs(collection)
+    if session.get("staff_logged_in") is True:
+        docs = [d for d in docs if d.get("created_by") == session.get("username")]
+    for row in docs:
+        get_firestore_db().collection(collection).document(row["id"]).delete()
+    _audit("delete_all", collection, str(len(docs)))
+    return redirect(url_for("lms_plus.feature", feature=feature))
+
+
 @plus_bp.route("/lms-plus/submissions/<submission_id>/grade", methods=["POST"])
 def grade_submission(submission_id):
     if not (_admin() or _staff()): return "Permission denied", 403
