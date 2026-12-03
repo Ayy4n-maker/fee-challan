@@ -112,7 +112,14 @@
     }
     button.addEventListener("click",toggle);
     overlay.addEventListener("click",close);
-    sidebar.addEventListener("click",function(e){if(e.target.closest("a[href]"))close();});
+    sidebar.addEventListener("click",function(e){
+      var link=e.target.closest("a[href]");
+      if(link){
+        // Let the browser follow the link normally. Do not close the drawer first;
+        // doing so can remove the click target on mobile before navigation starts.
+        setTimeout(function(){close();},120);
+      }
+    });
     document.addEventListener("keydown",function(e){
       if(e.key==="Escape"){close();return;}
       if(e.key!=="Tab" || !document.body.classList.contains("iesc-nav-open"))return;
