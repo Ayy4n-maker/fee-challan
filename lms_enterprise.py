@@ -148,6 +148,13 @@ def save_feature():
     if staff():
         if f in {"rooms", "substitution"}:
             return "Permission denied",403
+        if f == "calendar":
+            audience = data.get("audience", "").strip().lower()
+            allowed_audiences = {str(x).lower() for x in class_ids()}
+            allowed_audiences.update(str(x.get("id", "")).lower() for x in students())
+            allowed_audiences.update(str(x.get("class_name", "")).lower() for x in students())
+            if not audience or audience in {"all", "all students"} or audience not in allowed_audiences:
+                return "Faculty calendar events must target an assigned class or student.",403
         if data.get("class_id") and data["class_id"] not in class_ids():
             return "You can only manage your assigned classes.",403
         assigned_student_rows = {r.get("id"): r for r in students()}
