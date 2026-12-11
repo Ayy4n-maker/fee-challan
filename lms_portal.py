@@ -882,6 +882,14 @@ def lms_classes():
             ref = db.collection("class_teachers").document(allocation_id)
             doc = ref.get()
             if doc.exists and _in_portfolio(doc.to_dict() or {}):
+                allocation_data = doc.to_dict() or {}
+                if str(allocation_data.get("subject_name", allocation_data.get("subject", ""))).strip().lower() == "class teacher":
+                    class_ref = db.collection("classes").document(allocation_data.get("class_id", ""))
+                    class_doc = class_ref.get()
+                    if class_doc.exists and _in_portfolio(class_doc.to_dict() or {}):
+                        class_data = class_doc.to_dict() or {}
+                        if class_data.get("teacher_id") == allocation_data.get("teacher_id"):
+                            class_ref.update({"teacher_id": "", "teacher_name": ""})
                 ref.delete()
                 return redirect(url_for("lms.lms_classes", saved="removed"))
 
