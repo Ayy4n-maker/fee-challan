@@ -41,6 +41,14 @@
 </label>
 <label>Class / Section<input name="class_name" placeholder="e.g. Class 8"></label>
 {% endif %}
+{% elif not is_admin and collection in ['materials','announcements'] %}
+<label>Teaching class
+<select name="class_id" required>
+<option value="">Choose your assigned class</option>
+{% for c in classes %}<option value="{{ c.id }}">{{ c.class_name }} — {{ c.class_code }}</option>{% endfor %}
+</select>
+</label>
+{% endif %}
 <label>Date<input type="date" name="date"></label>
 {% if collection == 'assignments' %}<label>Due date<input type="date" name="due_date"></label>{% endif %}
 {% if collection in ['attendance','assignments','results'] %}<label>Status<select name="status"><option>Published</option><option>Pending</option><option>Present</option><option>Absent</option><option>Submitted</option><option>Overdue</option></select></label>{% endif %}
