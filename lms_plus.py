@@ -547,5 +547,5 @@ def student_id():
 
 @plus_bp.route("/lms-plus/logout")
 def logout():
-    for k in ("parent_logged_in","parent_user"): session.pop(k,None)
+    session.clear()
     return redirect(url_for("home"))
