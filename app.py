@@ -1508,6 +1508,9 @@ def delete_student(student_id):
     for user_doc in get_portfolio_docs("users"):
         if (user_doc.to_dict() or {}).get("student_id") == student_id:
             user_doc.reference.delete()
+    for parent_doc in get_portfolio_docs("parent_accounts"):
+        if (parent_doc.to_dict() or {}).get("student_id") == student_id:
+            parent_doc.reference.delete()
 
     ref.delete()
 
@@ -1537,6 +1540,9 @@ def delete_all_students():
     for user_doc in get_portfolio_docs("users"):
         if (user_doc.to_dict() or {}).get("student_id") in student_ids:
             user_doc.reference.delete()
+    for parent_doc in get_portfolio_docs("parent_accounts"):
+        if (parent_doc.to_dict() or {}).get("student_id") in student_ids:
+            parent_doc.reference.delete()
 
     for student_doc in students_docs:
 
