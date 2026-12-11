@@ -17,10 +17,13 @@ app = Flask(__name__)
 # SECRET KEY
 # ==========================================================
 
-app.secret_key = os.environ.get(
-    "SECRET_KEY",
-    "IESC_FEE_SYSTEM_SECRET_KEY_2026"
-)
+_secret_key = os.environ.get("SECRET_KEY")
+if not _secret_key:
+    if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+        raise RuntimeError("Set a strong SECRET_KEY in Vercel Environment Variables before deployment.")
+    # Local development only: use an unpredictable key for this process.
+    _secret_key = os.urandom(32)
+app.secret_key = _secret_key
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -34,11 +37,11 @@ app.config.update(
 # LOGIN DETAILS
 # ==========================================================
 
-ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin1234")
+ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 
-STAFF_USERNAME = os.environ.get("STAFF_USERNAME", "staff")
-STAFF_PASSWORD = os.environ.get("STAFF_PASSWORD", "staff123")
+STAFF_USERNAME = os.environ.get("STAFF_USERNAME", "").strip()
+STAFF_PASSWORD = os.environ.get("STAFF_PASSWORD", "")
 
 
 # ==========================================================
@@ -254,7 +257,9 @@ def get_user_by_credentials(username, password, role):
 
     if (
         role == "admin"
-        and uname == ADMIN_USERNAME.strip().lower()
+        and ADMIN_USERNAME
+        and ADMIN_PASSWORD
+        and uname == ADMIN_USERNAME.lower()
         and password == ADMIN_PASSWORD
     ):
 
@@ -271,7 +276,9 @@ def get_user_by_credentials(username, password, role):
 
     if (
         role == "staff"
-        and uname == STAFF_USERNAME.strip().lower()
+        and STAFF_USERNAME
+        and STAFF_PASSWORD
+        and uname == STAFF_USERNAME.lower()
         and password == STAFF_PASSWORD
     ):
 
