@@ -2180,137 +2180,77 @@ def generate_all_challans():
                 .get()
             )
 
-            existing = None
+            existing_doc = None
+            existing_data = {}
 
             for p_doc in all_student_payments:
-
+                payment_data = p_doc.to_dict() or {}
                 if (
-                    p_doc.to_dict().get(
-                        "fee_month"
-                    )
-                    == fee_month
+                    payment_data.get("fee_month") == fee_month
+                    and is_doc_in_portfolio(payment_data)
                 ):
-
-                    existing = p_doc.to_dict()
-
+                    existing_doc = p_doc
+                    existing_data = payment_data
                     break
 
-            if not existing:
-
-                db.collection(
-                    "fee_payments"
-                ).add({
-
-                    "portfolio_id":
-                        get_current_portfolio_id(),
-
-                    "student_id":
-                        student["id"],
-
-                    "student_name":
-                        student.get(
-                            "student_name",
-                            ""
-                        ),
-
-                    "father_name":
-                        student.get(
-                            "father_name",
-                            ""
-                        ),
-
-                    "roll_no":
-                        student.get(
-                            "roll_no",
-                            ""
-                        ),
-
-                    "class_name":
-                        student.get(
-                            "class_name",
-                            ""
-                        ),
-
-                    "fee_month":
-                        fee_month,
-
-                    "challan_date":
-                        challan_date.isoformat(),
-
-                    "due_date":
-                        due_date.isoformat(),
-
-                    "tuition_fee":
-                        tuition_fee,
-
-                    "other_fee":
-                        combined_other_fee,
-
-                    "annual_fee":
-                        annual_fee,
-
-                    "stationery_fee":
-                        stationery_fee,
-
-                    "late_fee":
-                        late_fee,
-
-                    "discount":
-                        discount,
-
-                    "total_payable":
-                        total_payable,
-
-                    "status":
-                        "UNPAID",
-
-                    "payment_date":
-                        None,
-
-                    "amount_received":
-                        0.0,
-
-                })
+            if existing_doc and str(existing_data.get("status", "")).upper() == "PAID":
+                # Never rewrite a paid receipt when regenerating a bulk challan.
+                tuition_fee = safe_money(existing_data.get("tuition_fee", tuition_fee))
+                combined_other_fee = safe_money(existing_data.get("other_fee", combined_other_fee))
+                annual_fee = safe_money(existing_data.get("annual_fee", annual_fee))
+                stationery_fee = safe_money(existing_data.get("stationery_fee", stationery_fee))
+                late_fee = safe_money(existing_data.get("late_fee", late_fee))
+                discount = safe_money(existing_data.get("discount", discount))
+                total_payable = safe_money(existing_data.get("total_payable", total_payable))
+                try:
+                    challan_date_display = date.fromisoformat(str(existing_data.get("challan_date"))).strftime("%d-%m-%Y")
+                except (ValueError, TypeError):
+                    challan_date_display = challan_date.strftime("%d-%m-%Y")
+                try:
+                    due_date_display = date.fromisoformat(str(existing_data.get("due_date"))).strftime("%d-%m-%Y")
+                except (ValueError, TypeError):
+                    due_date_display = due_date.strftime("%d-%m-%Y")
+            else:
+                payment_values = {
+                    "student_name": student.get("student_name", ""),
+                    "father_name": student.get("father_name", ""),
+                    "roll_no": student.get("roll_no", ""),
+                    "class_name": student.get("class_name", ""),
+                    "fee_month": fee_month,
+                    "challan_date": challan_date.isoformat(),
+                    "due_date": due_date.isoformat(),
+                    "tuition_fee": tuition_fee,
+                    "other_fee": combined_other_fee,
+                    "annual_fee": annual_fee,
+                    "stationery_fee": stationery_fee,
+                    "late_fee": late_fee,
+                    "discount": discount,
+                    "total_payable": total_payable,
+                    "status": "UNPAID",
+                    "payment_date": None,
+                    "amount_received": 0.0,
+                }
+                if existing_doc:
+                    existing_doc.reference.update(payment_values)
+                else:
+                    payment_values["portfolio_id"] = get_current_portfolio_id()
+                    payment_values["student_id"] = student["id"]
+                    db.collection("fee_payments").add(payment_values)
+                challan_date_display = challan_date.strftime("%d-%m-%Y")
+                due_date_display = due_date.strftime("%d-%m-%Y")
 
             challans.append({
-
-                "student":
-                    student,
-
-                "challan_date":
-                    challan_date.strftime(
-                        "%d-%m-%Y"
-                    ),
-
-                "due_date":
-                    due_date.strftime(
-                        "%d-%m-%Y"
-                    ),
-
-                "fee_month":
-                    fee_month,
-
-                "tuition_fee":
-                    tuition_fee,
-
-                "other_fee":
-                    combined_other_fee,
-
-                "annual_fee":
-                    annual_fee,
-
-                "stationery_fee":
-                    stationery_fee,
-
-                "late_fee":
-                    late_fee,
-
-                "discount":
-                    discount,
-
-                "total_payable":
-                    total_payable,
-
+                "student": student,
+                "challan_date": challan_date_display,
+                "due_date": due_date_display,
+                "fee_month": fee_month,
+                "tuition_fee": tuition_fee,
+                "other_fee": combined_other_fee,
+                "annual_fee": annual_fee,
+                "stationery_fee": stationery_fee,
+                "late_fee": late_fee,
+                "discount": discount,
+                "total_payable": total_payable,
             })
 
         return render_template(
