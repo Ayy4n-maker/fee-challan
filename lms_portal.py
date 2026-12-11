@@ -835,18 +835,19 @@ def lms_classes():
                     d.to_dict() or {} for d in _docs("class_teachers")
                     if (d.to_dict() or {}).get("teacher_id") == teacher_id
                 ]
-                distinct_classes = {
-                    row.get("class_id") for row in existing if row.get("class_id")
-                }
+                subject_allocations = [
+                    row for row in existing
+                    if str(row.get("subject_name", row.get("subject", ""))).strip().lower() != "class teacher"
+                ]
                 duplicate = any(
                     row.get("class_id") == class_id
                     and str(row.get("subject_name", row.get("subject", ""))).strip().lower() == subject_name.lower()
-                    for row in existing
+                    for row in subject_allocations
                 )
                 if duplicate:
                     error = "This teacher is already assigned to this class for that subject."
-                elif class_id not in distinct_classes and len(distinct_classes) >= 10:
-                    error = "A teacher can be assigned to a maximum of 10 sections/classes."
+                elif len(subject_allocations) >= 10:
+                    error = "A teacher can have a maximum of 10 class/subject assignments."
                 else:
                     teacher_data = teacher_doc.to_dict() or {}
                     db.collection("class_teachers").add({
