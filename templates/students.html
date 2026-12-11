@@ -354,13 +354,11 @@ tbody tr:last-child td { border-bottom: none; }
                     <div class="action-cell">
 
                         <a href="/students/update/{{ student.id }}" class="btn-update">
-                            ✏️ Update
+                            ✏️ Edit
                         </a>
 
                         {% if session.get('admin_logged_in') %}
-                        <a href="/admin/student-account/{{ student.id }}" class="btn-update" style="background:#059669;">
-                            🎓 LMS Login
-                        </a>
+                        
                         {% endif %}
 
                         <form action="/students/delete/{{ student.id }}" method="POST">
