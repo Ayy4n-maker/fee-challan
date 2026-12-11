@@ -59,6 +59,19 @@ def safe_money(value, default=0.0):
     return amount
 
 
+def parse_nonnegative_money(value, default=0.0):
+    """Parse user-entered money and reject malformed, infinite or negative values."""
+    if value is None or str(value).strip() == "":
+        return float(default)
+    try:
+        amount = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Enter a valid amount.") from exc
+    if not math.isfinite(amount) or amount < 0:
+        raise ValueError("Amount must be a finite, non-negative number.")
+    return amount
+
+
 def fee_breakdown(payment):
     """Return a consistent, non-duplicated fee breakdown for old and new challans."""
     payment = payment or {}
@@ -1197,16 +1210,17 @@ def add_student():
             ""
         )
 
+        if not student_name.strip():
+            return "Student name is required.", 400
+        if date_of_birth:
+            try:
+                date.fromisoformat(date_of_birth)
+            except (ValueError, TypeError):
+                return "Enter a valid date of birth.", 400
         try:
-
-            monthly_fee = safe_money(monthly_fee)
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            monthly_fee = 0.0
+            monthly_fee = parse_nonnegative_money(monthly_fee)
+        except ValueError as exc:
+            return str(exc), 400
 
         db = get_firestore_db()
 
@@ -1396,7 +1410,17 @@ def update_student(student_id):
             ""
         )
 
-        monthly_fee = safe_money(monthly_fee)
+        if not student_name.strip():
+            return "Student name is required.", 400
+        if date_of_birth:
+            try:
+                date.fromisoformat(date_of_birth)
+            except (ValueError, TypeError):
+                return "Enter a valid date of birth.", 400
+        try:
+            monthly_fee = parse_nonnegative_money(monthly_fee)
+        except ValueError as exc:
+            return str(exc), 400
 
         ref.update({
 
@@ -2815,16 +2839,12 @@ def add_teacher():
             "salary"
         ) or "0"
 
+        if not teacher_name.strip():
+            return "Faculty name is required.", 400
         try:
-
-            salary = safe_money(salary)
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            salary = 0.0
+            salary = parse_nonnegative_money(salary)
+        except ValueError as exc:
+            return str(exc), 400
 
         db = get_firestore_db()
 
@@ -2961,16 +2981,12 @@ def update_teacher(teacher_id):
             "salary"
         ) or "0"
 
+        if not teacher_name.strip():
+            return "Faculty name is required.", 400
         try:
-
-            salary = safe_money(salary)
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            salary = 0.0
+            salary = parse_nonnegative_money(salary)
+        except ValueError as exc:
+            return str(exc), 400
 
         ref.update({
 
@@ -3163,16 +3179,16 @@ def add_expense():
             "expense_date"
         ) or date.today().isoformat()
 
+        if not category.strip():
+            return "Expense category is required.", 400
         try:
-
-            amount = safe_money(amount)
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            amount = 0.0
+            amount = parse_nonnegative_money(amount)
+        except ValueError as exc:
+            return str(exc), 400
+        try:
+            expense_date = date.fromisoformat(expense_date).isoformat()
+        except (ValueError, TypeError):
+            return "Enter a valid expense date.", 400
 
         db = get_firestore_db()
 
