@@ -184,7 +184,15 @@ def feature(feature):
             for row in _docs("parent_accounts")
         ]
     elif feature == "permissions": rows = _docs("lms_permissions")
-    elif feature == "audit": rows = _docs("lms_audit_logs")
+    elif feature == "audit":
+        rows = []
+        for row in _docs("lms_audit_logs"):
+            safe_row = dict(row)
+            for detail_key in ("detail", "details"):
+                detail_value = str(safe_row.get(detail_key, ""))
+                if "password" in detail_value.lower():
+                    safe_row[detail_key] = "[sensitive details redacted]"
+            rows.append(safe_row)
     elif feature == "portfolios": rows = _docs("lms_portfolios")
     elif feature == "analytics": rows = _analytics()
     elif feature == "fees": rows = _fee_rows()
