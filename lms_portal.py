@@ -861,6 +861,9 @@ def lms_classes():
                     row for row in existing
                     if str(row.get("subject_name", row.get("subject", ""))).strip().lower() != "class teacher"
                 ]
+                assigned_section_ids = {
+                    row.get("class_id") for row in subject_allocations if row.get("class_id")
+                }
                 duplicate = any(
                     row.get("class_id") == class_id
                     and str(row.get("subject_name", row.get("subject", ""))).strip().lower() == subject_name.lower()
@@ -868,8 +871,8 @@ def lms_classes():
                 )
                 if duplicate:
                     error = "This teacher is already assigned to this class for that subject."
-                elif len(subject_allocations) >= 10:
-                    error = "A teacher can have a maximum of 10 class/subject assignments."
+                elif class_id not in assigned_section_ids and len(assigned_section_ids) >= 10:
+                    error = "A teacher can be assigned to a maximum of 10 different sections/classes."
                 else:
                     teacher_data = teacher_doc.to_dict() or {}
                     db.collection("class_teachers").add({
@@ -994,13 +997,26 @@ def lms_classes():
         row["id"] = doc.id
         teachers.append(row)
 
-    subjects = []
+    # Build one reliable subject list from the subject catalogue, subjects already
+    # entered on faculty profiles, and existing allocations. This keeps the dropdown
+    # populated even when older installations do not have a separate subjects collection.
+    subject_labels = {}
     for doc in _docs("subjects"):
         row = doc.to_dict() or {}
-        row["id"] = doc.id
-        row["label"] = row.get("name", row.get("subject", row.get("title", "")))
-        if row["label"]:
-            subjects.append(row)
+        label = str(row.get("name") or row.get("subject") or row.get("title") or "").strip()
+        if label:
+            subject_labels[label.casefold()] = label
+
+    for teacher in teachers:
+        raw_subjects = teacher.get("allotted_subjects") or teacher.get("subjects") or ""
+        if isinstance(raw_subjects, (list, tuple, set)):
+            teacher_subjects = raw_subjects
+        else:
+            teacher_subjects = str(raw_subjects).replace(";", ",").replace("\\n", ",").split(",")
+        for item in teacher_subjects:
+            label = str(item).strip()
+            if label:
+                subject_labels[label.casefold()] = label
 
     allocations = []
     for doc in _docs("class_teachers"):
@@ -1008,14 +1024,21 @@ def lms_classes():
         row["id"] = doc.id
         allocations.append(row)
 
-    teacher_load = {}
     for row in allocations:
-        subject = str(row.get("subject_name", row.get("subject", ""))).strip().lower()
-        if subject == "class teacher":
-            continue
+        subject = str(row.get("subject_name", row.get("subject", ""))).strip()
+        if subject and subject.casefold() != "class teacher":
+            subject_labels[subject.casefold()] = subject
+
+    subjects = [{"label": label} for label in sorted(subject_labels.values(), key=str.casefold)]
+
+    teacher_sections = {}
+    for row in allocations:
+        subject = str(row.get("subject_name", row.get("subject", ""))).strip().casefold()
         teacher_id = row.get("teacher_id")
-        if teacher_id:
-            teacher_load[teacher_id] = teacher_load.get(teacher_id, 0) + 1
+        class_id = row.get("class_id")
+        if teacher_id and class_id and subject != "class teacher":
+            teacher_sections.setdefault(teacher_id, set()).add(class_id)
+    teacher_load = {teacher_id: len(section_ids) for teacher_id, section_ids in teacher_sections.items()}
 
     students = []
     for doc in _docs("students"):
