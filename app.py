@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from firebase_config import get_firestore_db
+from account_utils import generate_iesc_credentials
 
 
 app = Flask(__name__)
@@ -1264,44 +1265,46 @@ def add_student():
             ) + 1
         )
 
-        db.collection(
-            "students"
-        ).add({
-
+        credentials = generate_iesc_credentials(db)
+        student_ref = db.collection("students").document()
+        user_ref = db.collection("users").document()
+        batch = db.batch()
+        batch.set(student_ref, {
             "portfolio_id": pid,
-
             "serial_id": next_serial,
-
             "student_name": student_name,
-
             "roll_no": roll_no,
-
             "father_name": father_name,
-
             "date_of_birth": date_of_birth,
-
             "gender": gender,
-
             "class_name": class_name,
-
             "section": section,
-
             "mother_phone": mother_phone,
-
             "father_phone": father_phone,
-
             "address": address,
-
             "monthly_fee": monthly_fee,
-
             "previous_school": previous_school,
-
             "previous_coaching": previous_coaching,
-
+            "created_at": date.today().isoformat(),
         })
+        batch.set(user_ref, {
+            "username": credentials["username"],
+            "password": credentials["password_hash"],
+            "role": "student",
+            "name": student_name,
+            "student_id": student_ref.id,
+            "portfolio_id": pid,
+            "school_name": session.get("school_name", "Irshad Educational Academy"),
+            "is_active": True,
+            "created_by": session.get("username", "admin"),
+            "created_at": date.today().isoformat(),
+        })
+        batch.commit()
 
-        return redirect(
-            url_for("students")
+        return render_template(
+            "add_student.html",
+            credentials=credentials,
+            created=True
         )
 
     return render_template(
@@ -2747,33 +2750,39 @@ def add_teacher():
             ) + 1
         )
 
-        db.collection(
-            "teachers"
-        ).add({
-
+        credentials = generate_iesc_credentials(db)
+        teacher_ref = db.collection("teachers").document()
+        user_ref = db.collection("users").document()
+        batch = db.batch()
+        batch.set(teacher_ref, {
             "portfolio_id": pid,
-
             "serial_id": next_serial,
-
-            "teacher_name":
-                teacher_name,
-
-            "phone":
-                phone,
-
-            "allotted_class":
-                allotted_class,
-
-            "allotted_subjects":
-                allotted_subjects,
-
-            "salary":
-                salary,
-
+            "teacher_name": teacher_name,
+            "name": teacher_name,
+            "phone": phone,
+            "allotted_class": allotted_class,
+            "allotted_subjects": allotted_subjects,
+            "salary": salary,
+            "created_at": date.today().isoformat(),
         })
+        batch.set(user_ref, {
+            "username": credentials["username"],
+            "password": credentials["password_hash"],
+            "role": "staff",
+            "name": teacher_name,
+            "teacher_id": teacher_ref.id,
+            "portfolio_id": pid,
+            "school_name": session.get("school_name", "Irshad Educational Academy"),
+            "is_active": True,
+            "created_by": session.get("username", "admin"),
+            "created_at": date.today().isoformat(),
+        })
+        batch.commit()
 
-        return redirect(
-            url_for("teachers")
+        return render_template(
+            "add_teacher.html",
+            credentials=credentials,
+            created=True
         )
 
     return render_template(
