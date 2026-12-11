@@ -167,7 +167,14 @@ def import_csv():
     if col not in allowed_cols:return "Unsupported import target",400
     f=request.files.get("csv_file")
     if not f:return "CSV file required",400
-    reader=csv.DictReader(io.StringIO(f.read().decode("utf-8-sig"))); n=0
+    try:
+        csv_text = f.read().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return "CSV must be a UTF-8 encoded file.",400
+    reader=csv.DictReader(io.StringIO(csv_text))
+    if not reader.fieldnames:
+        return "CSV file must include a header row.",400
+    n=0
     for row in reader:
         d={k:(v or "").strip() for k,v in row.items() if k}; d["portfolio_id"]=pid(); d["created_by"]=session.get("username",""); db().collection(col).add(d); n+=1
     audit("bulk_import",col,details=str(n)); return redirect(url_for("lms_enterprise.home"))
