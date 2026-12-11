@@ -303,7 +303,7 @@ def student_dashboard():
         ]
     attendance_rate = 0
     if attendance:
-        present = sum(1 for a in attendance if str(a.get("status","")).upper() in ("PRESENT","P","1","TRUE"))
+        present = sum(1 for a in attendance if str(a.get("status","")).upper() in ("PRESENT","P","1","TRUE","LATE"))
         attendance_rate = round((present / len(attendance)) * 100)
     return render_template("student.html", student=student, current_school_name=session.get("school_name","Irshad Educational Academy"), subjects_count=len(subjects), assignment_count=len(assignments), result_count=len(results), attendance_rate=attendance_rate, announcements=announcements)
 
@@ -497,6 +497,9 @@ def lms_manage(collection):
         selected_subject = request.form.get("subject", "").strip()
         selected_student_id = request.form.get("student_id", "").strip()
         file_url = request.form.get("file_url", "").strip()
+        status_value = request.form.get("status", "Published").strip()
+        if collection == "attendance" and status_value.upper() not in {"PRESENT", "ABSENT", "LATE", "EXCUSED"}:
+            error = "Choose Present, Absent, Late or Excused for attendance."
         marks_value = None
         max_marks_value = None
         if collection == "results":
@@ -562,7 +565,7 @@ def lms_manage(collection):
                 "description": request.form.get("description", "").strip(),
                 "date": request.form.get("date", "").strip() or date.today().isoformat(),
                 "due_date": request.form.get("due_date", "").strip(),
-                "status": request.form.get("status", "Published").strip(),
+                "status": status_value,
                 "marks": marks_value if collection == "results" else request.form.get("marks", "").strip(),
                 "max_marks": max_marks_value if collection == "results" else request.form.get("max_marks", "").strip(),
                 "file_url": file_url,
