@@ -19,7 +19,7 @@
 {% if created_credentials %}
 <div class="iesc-card iesc-panel" style="border:1px solid #86efac">
 <h2>Login credentials generated successfully</h2>
-<p>Copy these details now. The password is securely hashed and will not be displayed again.</p>
+<p>Credentials are encrypted for the admin account list. Keep them private and share them only with the account holder.</p>
 <label>Username</label><input id="generatedUsername" readonly value="{{ created_credentials.username }}">
 <label style="display:block;margin-top:12px">Temporary password</label><input id="generatedPassword" readonly value="{{ created_credentials.password }}">
 <button class="iesc-btn" type="button" onclick="navigator.clipboard.writeText('Username: '+document.getElementById('generatedUsername').value+'\nPassword: '+document.getElementById('generatedPassword').value)">Copy credentials</button>
@@ -30,12 +30,14 @@
 <div class="iesc-panel-head"><div><h2>Registered accounts</h2><p>{{ users|length }} account(s)</p></div></div>
 {% if users %}
 <div class="iesc-table-wrap"><table class="iesc-table">
-<thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Class</th><th>Created</th><th>Action</th></tr></thead>
+<thead><tr><th>IESC ID</th><th>Name</th><th>Username</th><th>Password</th><th>Role</th><th>Class</th><th>Created</th><th>Action</th></tr></thead>
 <tbody>
 {% for u in users %}
 <tr>
+<td><strong>{{ u.get('iesc_id','—') }}</strong></td>
 <td><strong>{{ u.get('name',u.get('username','—')) }}</strong></td>
 <td>{{ u.get('username','—') }}</td>
+<td><code>{{ u.get('password_display','Unavailable — reset login') }}</code></td>
 <td>{{ {'admin':'Admin','staff':'Faculty','student':'Student'}.get(u.get('role'),u.get('role','—')) }}</td>
 <td>{% if u.get('role') == 'student' %}{{ u.get('class_name','Not assigned') }}{% else %}—{% endif %}</td>
 <td>{{ u.get('created_at','—') }}</td>
