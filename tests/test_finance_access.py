@@ -6,6 +6,7 @@ from flask import session
 from app import app, fee_breakdown, get_user_by_credentials, parse_nonnegative_money, safe_money
 from lms_enterprise import in_portfolio, score_percent
 from backup import _date_match, _fee_parts
+from lms_plus import _staff_can_manage
 from werkzeug.security import generate_password_hash
 
 
@@ -167,6 +168,29 @@ class FinanceAndAccessTests(unittest.TestCase):
                 headers={"Origin": "http://localhost"},
             )
             self.assertEqual(response.status_code, 403)
+
+    def test_faculty_cannot_manage_out_of_scope_records_they_created(self):
+        from unittest.mock import patch
+        with app.test_request_context("/"):
+            session["staff_logged_in"] = True
+            session["username"] = "faculty1"
+            with patch("lms_plus._staff_class_ids", return_value={"class-a"}), \
+                 patch("lms_plus._staff_student_ids", return_value={"student-a"}):
+                self.assertFalse(_staff_can_manage({
+                    "created_by": "faculty1",
+                    "class_id": "class-b",
+                }))
+                self.assertFalse(_staff_can_manage({
+                    "created_by": "faculty1",
+                    "student_id": "student-b",
+                }))
+                self.assertTrue(_staff_can_manage({
+                    "created_by": "faculty1",
+                    "class_id": "class-a",
+                }))
+                self.assertTrue(_staff_can_manage({
+                    "created_by": "faculty1",
+                }))
 
     def test_bootstrap_credentials_cannot_override_an_existing_disabled_admin(self):
         class FakeDoc:
