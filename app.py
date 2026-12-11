@@ -3,6 +3,7 @@ from datetime import date, timedelta
 import os
 import uuid
 from functools import wraps
+from urllib.parse import urlparse
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from firebase_config import get_firestore_db
@@ -18,6 +19,12 @@ app = Flask(__name__)
 app.secret_key = os.environ.get(
     "SECRET_KEY",
     "IESC_FEE_SYSTEM_SECRET_KEY_2026"
+)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=bool(os.environ.get("VERCEL")),
+    PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),
 )
 
 
@@ -280,6 +287,30 @@ def staff_required(function):
         return function(*args, **kwargs)
 
     return decorated_function
+
+
+@app.before_request
+def _protect_unsafe_requests():
+    """Reject cross-origin form submissions before they reach write routes."""
+    if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
+        return None
+    source = request.headers.get("Origin") or request.headers.get("Referer")
+    if not source:
+        return "Request origin could not be verified.", 403
+    try:
+        if urlparse(source).netloc.lower() != request.host.lower():
+            return "Cross-origin request blocked.", 403
+    except (TypeError, ValueError):
+        return "Invalid request origin.", 403
+    return None
+
+
+@app.before_request
+def _refresh_authenticated_session():
+    if any(session.get(key) is True for key in (
+        "admin_logged_in", "staff_logged_in", "student_logged_in", "parent_logged_in"
+    )):
+        session.permanent = True
 
 
 def login_required(function):
@@ -973,7 +1004,7 @@ def staff_logout():
 # ==========================================================
 
 @app.route("/students")
-@login_required
+@admin_required
 def students():
 
     docs = get_portfolio_docs(
@@ -1029,7 +1060,7 @@ def students():
 # ==========================================================
 
 @app.route("/generate-challan")
-@login_required
+@admin_required
 def generate_challan_list():
 
     search_id = request.args.get(
@@ -1122,7 +1153,7 @@ def generate_challan_list():
     "/students/add",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def add_student():
 
     if request.method == "POST":
@@ -1299,7 +1330,7 @@ def add_student():
     "/students/update/<student_id>",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def update_student(student_id):
 
     db = get_firestore_db()
@@ -1452,7 +1483,7 @@ def update_student(student_id):
     "/students/delete/<student_id>",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def delete_student(student_id):
 
     db = get_firestore_db()
@@ -1507,7 +1538,7 @@ def delete_student(student_id):
     "/students/delete-all",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def delete_all_students():
 
     db = get_firestore_db()
@@ -1557,7 +1588,7 @@ def delete_all_students():
     "/students/generate/<student_id>",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def generate_challan(student_id):
 
     db = get_firestore_db()
@@ -1926,7 +1957,7 @@ def generate_challan(student_id):
     "/students/generate-all",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def generate_all_challans():
 
     db = get_firestore_db()
@@ -2288,7 +2319,7 @@ def generate_all_challans():
 # ==========================================================
 
 @app.route("/fee-payments")
-@login_required
+@admin_required
 def fee_payments():
 
     search_id = request.args.get(
@@ -2461,7 +2492,7 @@ def fee_payments():
     "/fee-payments/mark-paid/<payment_id>",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def mark_paid(payment_id):
 
     db = get_firestore_db()
@@ -2529,7 +2560,7 @@ def mark_paid(payment_id):
     "/fee-payments/mark-all-paid",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def mark_all_paid():
 
     db = get_firestore_db()
@@ -2682,7 +2713,7 @@ def mark_all_paid():
     "/fee-payments/mark-unpaid/<payment_id>",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def mark_unpaid(payment_id):
 
     db = get_firestore_db()
@@ -2732,7 +2763,7 @@ def mark_unpaid(payment_id):
     "/fee-payments/delete/<payment_id>",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def delete_fee_payment(payment_id):
 
     db = get_firestore_db()
@@ -2774,7 +2805,7 @@ def delete_fee_payment(payment_id):
     "/fee-payments/delete-all",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def delete_all_fee_payments():
 
     payment_docs = get_portfolio_docs(
@@ -2797,7 +2828,7 @@ def delete_all_fee_payments():
 # ==========================================================
 
 @app.route("/teachers")
-@login_required
+@admin_required
 def teachers():
 
     docs = get_portfolio_docs(
@@ -2837,7 +2868,7 @@ def teachers():
     "/teachers/add",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def add_teacher():
 
     if request.method == "POST":
@@ -2959,7 +2990,7 @@ def add_teacher():
     "/teachers/update/<teacher_id>",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def update_teacher(teacher_id):
 
     db = get_firestore_db()
@@ -3060,7 +3091,7 @@ def update_teacher(teacher_id):
     "/teachers/delete/<teacher_id>",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def delete_teacher(teacher_id):
 
     db = get_firestore_db()
@@ -3100,7 +3131,7 @@ def delete_teacher(teacher_id):
 
 
 @app.route("/teachers/delete-all", methods=["POST"])
-@login_required
+@admin_required
 def delete_all_teachers():
 
     db = get_firestore_db()
@@ -3124,7 +3155,7 @@ def delete_all_teachers():
 
 
 @app.route("/expenses/delete-all", methods=["POST"])
-@login_required
+@admin_required
 def delete_all_expenses():
 
     for expense_doc in get_portfolio_docs("expenses"):
@@ -3138,7 +3169,7 @@ def delete_all_expenses():
 # ==========================================================
 
 @app.route("/expenses")
-@login_required
+@admin_required
 def expenses():
 
     docs = get_portfolio_docs(
@@ -3196,7 +3227,7 @@ def expenses():
     "/expenses/add",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def add_expense():
 
     if request.method == "POST":
@@ -3315,7 +3346,7 @@ def add_expense():
     "/expenses/delete/<expense_id>",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def delete_expense(expense_id):
 
     db = get_firestore_db()
