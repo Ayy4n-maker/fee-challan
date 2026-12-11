@@ -472,6 +472,24 @@ class FinanceAndAccessTests(unittest.TestCase):
         self.assertEqual(captured["detail"], "Created parents record")
         self.assertNotIn("parent-secret", captured["detail"])
 
+    def test_legacy_password_material_is_redacted_from_both_audit_pages(self):
+        from unittest.mock import patch
+        legacy_detail = "{'username': 'parent1', 'password': 'old-password-hash'}"
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["portfolio_id"] = "default_portfolio"
+        with patch("lms_plus._docs", return_value=[{"id": "log1", "detail": legacy_detail}]):
+            plus_response = client.get("/lms-plus/audit")
+        with patch("lms_enterprise.docs", return_value=[{"id": "log1", "details": legacy_detail}]):
+            enterprise_response = client.get("/lms-enterprise/audit")
+        self.assertEqual(plus_response.status_code, 200)
+        self.assertEqual(enterprise_response.status_code, 200)
+        self.assertNotIn(b"old-password-hash", plus_response.data)
+        self.assertNotIn(b"old-password-hash", enterprise_response.data)
+        self.assertIn(b"sensitive details redacted", plus_response.data)
+        self.assertIn(b"sensitive details redacted", enterprise_response.data)
+
 
 if __name__ == "__main__":
     unittest.main()
