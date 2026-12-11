@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, request, redirect, url_for, session, g
 from datetime import datetime
+import math
 import csv, io
 from firebase_config import get_firestore_db
 
@@ -13,8 +14,9 @@ def allowed(): return admin() or staff()
 
 def safe_float(value, default=0.0):
     try:
-        return float(str(value).strip())
-    except (TypeError, ValueError):
+        number = float(str(value).strip())
+        return number if math.isfinite(number) else default
+    except (TypeError, ValueError, OverflowError):
         return default
 
 def docs(col, archived=False):
