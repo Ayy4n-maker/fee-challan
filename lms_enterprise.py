@@ -92,7 +92,7 @@ def save(col,data):
 def home():
     if not allowed(): return redirect(url_for("home"))
     s=students(); a=records("attendance"); r=records("results"); ass=records("assignments")
-    present=sum(1 for x in a if str(x.get("status","")).upper() in ("PRESENT","P","1","TRUE"))
+    present=sum(1 for x in a if str(x.get("status","")).upper() in ("PRESENT","P","1","TRUE","LATE"))
     marks=[safe_float(x.get("marks")) for x in r if str(x.get("marks","")).strip() and str(x.get("marks","")).replace(".","",1).isdigit()]
     return render_template("lms_enterprise.html",page="home",metrics={"students":len(s),"classes":len(docs("classes")),"attendance":round(present*100/len(a)) if a else 0,"pending":sum(1 for x in ass if str(x.get("status","")).lower() not in ("submitted","graded","complete")),"average":round(sum(marks)/len(marks),1) if marks else 0},rows=[],analytics=[],timeline=[])
 
@@ -102,7 +102,7 @@ def analytics():
     s=students(); a=records("attendance"); r=records("results"); ass=records("assignments"); out=[]
     for st in s:
         sid=st.get("id",""); aa=[x for x in a if x.get("student_id")==sid]; rr=[x for x in r if x.get("student_id")==sid and str(x.get("marks","")).strip() and str(x.get("marks","")).replace(".","",1).isdigit()]
-        ap=sum(1 for x in aa if str(x.get("status","")).upper() in ("PRESENT","P","1","TRUE")); pct=round(ap*100/len(aa),1) if aa else 0
+        ap=sum(1 for x in aa if str(x.get("status","")).upper() in ("PRESENT","P","1","TRUE","LATE")); pct=round(ap*100/len(aa),1) if aa else 0
         avg=round(sum(safe_float(x.get("marks")) for x in rr)/len(rr),1) if rr else 0; pending=sum(1 for x in ass if x.get("student_id")==sid and str(x.get("status","")).lower() not in ("submitted","graded","complete"))
         risk="High" if pct<70 or avg<50 else ("Watch" if pct<80 or avg<65 or pending>=3 else "Healthy")
         out.append({"student":st.get("student_name",st.get("name","Student")),"class":st.get("class_name",""),"attendance":pct,"average":avg,"pending":pending,"risk":risk})
