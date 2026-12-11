@@ -48,7 +48,9 @@ def _money(row, *names):
         try:
             val = row.get(name)
             if val is not None and val != "":
-                return float(val)
+                amount = float(val)
+                if math.isfinite(amount) and amount >= 0:
+                    return amount
         except (TypeError, ValueError):
             pass
     return 0.0
