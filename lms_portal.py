@@ -559,8 +559,11 @@ def lms_manage(collection):
                 error = "Enter valid marks between zero and the maximum marks."
 
         if file_url:
-            parsed_file_url = urlparse(file_url)
-            if parsed_file_url.scheme not in ("http", "https") or not parsed_file_url.netloc:
+            try:
+                parsed_file_url = urlparse(file_url)
+                if parsed_file_url.scheme not in ("http", "https") or not parsed_file_url.netloc:
+                    error = "Resource links must be valid http:// or https:// URLs."
+            except ValueError:
                 error = "Resource links must be valid http:// or https:// URLs."
 
         if is_staff and collection in ("materials", "announcements") and not selected_class_id and not error:
