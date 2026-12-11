@@ -192,6 +192,45 @@ class FinanceAndAccessTests(unittest.TestCase):
                     "created_by": "faculty1",
                 }))
 
+    def test_enterprise_save_rejects_student_outside_active_portfolio(self):
+        from unittest.mock import patch
+
+        class MissingDocument:
+            exists = False
+
+        class FakeCollection:
+            def document(self, _doc_id):
+                return MissingDocument()
+
+        class FakeDB:
+            def collection(self, _name):
+                return FakeCollection()
+
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["portfolio_id"] = "campus-a"
+            session["username"] = "admin1"
+        with patch("lms_enterprise.db", return_value=FakeDB()):
+            response = client.post(
+                "/lms-enterprise/save",
+                data={"feature": "feedback", "student_id": "student-from-other-campus", "feedback": "Test"},
+                headers={"Origin": "http://localhost"},
+            )
+        self.assertEqual(response.status_code, 400)
+
+    def test_enterprise_room_capacity_must_be_positive_integer(self):
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["portfolio_id"] = "default_portfolio"
+        response = client.post(
+            "/lms-enterprise/save",
+            data={"feature": "rooms", "name": "Room A", "capacity": "0"},
+            headers={"Origin": "http://localhost"},
+        )
+        self.assertEqual(response.status_code, 400)
+
     def test_bootstrap_credentials_cannot_override_an_existing_disabled_admin(self):
         class FakeDoc:
             id = "disabled-admin"
