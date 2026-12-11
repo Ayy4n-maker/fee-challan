@@ -598,7 +598,7 @@ def update_staff_credentials():
     new_staff_username = request.form.get(
         "staff_username",
         ""
-    ).strip()
+    ).strip().lower()
 
     new_staff_password = request.form.get(
         "staff_password",
@@ -616,25 +616,20 @@ def update_staff_credentials():
 
     try:
 
-        staff_docs = (
-            db.collection("users")
-            .where(
-                "portfolio_id",
-                "==",
-                pid
-            )
-            .where(
-                "role",
-                "==",
-                "staff"
-            )
-            .get()
-        )
+        staff_docs = [
+            doc for doc in get_portfolio_docs("users")
+            if (doc.to_dict() or {}).get("role") == "staff"
+        ]
 
         if staff_docs:
 
             staff_doc = staff_docs[0]
             staff_data = staff_doc.to_dict() or {}
+            duplicate_users = db.collection("users").where(
+                "username", "==", new_staff_username
+            ).get()
+            if any(doc.id != staff_doc.id for doc in duplicate_users):
+                return redirect(url_for("admin"))
 
             update_data = {
                 "username": new_staff_username,
@@ -659,6 +654,8 @@ def update_staff_credentials():
                 return redirect(
                     url_for("admin")
                 )
+            if db.collection("users").where("username", "==", new_staff_username).get():
+                return redirect(url_for("admin"))
 
             db.collection("users").add({
 
