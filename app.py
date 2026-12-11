@@ -3068,6 +3068,9 @@ def delete_teacher(teacher_id):
     for allocation in get_portfolio_docs("class_teachers"):
         if (allocation.to_dict() or {}).get("teacher_id") == teacher_id:
             allocation.reference.delete()
+    for class_doc in get_portfolio_docs("classes"):
+        if (class_doc.to_dict() or {}).get("teacher_id") == teacher_id:
+            class_doc.reference.update({"teacher_id": "", "teacher_name": ""})
 
     ref.delete()
 
@@ -3093,6 +3096,9 @@ def delete_all_teachers():
         for allocation in get_portfolio_docs("class_teachers"):
             if (allocation.to_dict() or {}).get("teacher_id") in teacher_ids:
                 allocation.reference.delete()
+        for class_doc in get_portfolio_docs("classes"):
+            if (class_doc.to_dict() or {}).get("teacher_id") in teacher_ids:
+                class_doc.reference.update({"teacher_id": "", "teacher_name": ""})
 
     for teacher_doc in docs:
         teacher_doc.reference.delete()
