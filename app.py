@@ -969,26 +969,9 @@ def staff_login():
 @app.route("/staff")
 @login_required
 def staff():
-
-    total_students = len(
-        get_portfolio_docs("students")
-    )
-
-    return render_template(
-        "index.html",
-
-        total_students=total_students,
-
-        current_username=session.get(
-            "username",
-            "staff"
-        ),
-
-        current_school_name=session.get(
-            "school_name",
-            "Irshad Educational Academy"
-        )
-    )
+    if session.get("admin_logged_in") is True:
+        return redirect(url_for("admin"))
+    return redirect(url_for("lms.staff_lms"))
 
 
 # ==========================================================
@@ -1013,19 +996,7 @@ def staff_logout():
 @admin_required
 def students():
 
-    docs = get_portfolio_docs(
-        "students"
-    )
-    if session.get("staff_logged_in") is True:
-        teacher_id = session.get("teacher_id", "")
-        assigned_class_ids = {
-            doc.id for doc in get_portfolio_docs("classes")
-            if (doc.to_dict() or {}).get("teacher_id") == teacher_id
-        } if teacher_id else set()
-        docs = [
-            doc for doc in docs
-            if (doc.to_dict() or {}).get("class_id") in assigned_class_ids
-        ]
+    docs = get_portfolio_docs("students")
 
     student_list = [
 
