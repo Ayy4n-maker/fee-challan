@@ -357,6 +357,12 @@ class FinanceAndAccessTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 403)
 
+    def test_empty_or_oversized_credentials_never_authenticate(self):
+        self.assertIsNone(get_user_by_credentials("", "", "admin"))
+        self.assertIsNone(get_user_by_credentials("   ", "", "admin"))
+        self.assertIsNone(get_user_by_credentials("a" * 151, "password", "admin"))
+        self.assertIsNone(get_user_by_credentials("admin", "p" * 129, "admin"))
+
     def test_bootstrap_credentials_cannot_override_an_existing_disabled_admin(self):
         class FakeDoc:
             id = "disabled-admin"
