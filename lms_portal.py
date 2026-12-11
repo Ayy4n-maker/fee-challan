@@ -374,12 +374,12 @@ def student_account(student_id):
         password = request.form.get("password","").strip()
         if not username or not password:
             return render_template("student_account.html", student=student, display_id=display_id, error="Username and password are required.")
-        existing = db.collection("users").where("username","==",username).get()
+        existing = db.collection("users").get()
         users = db.collection("users").where("student_id","==",student_id).get()
         current_account_id = users[0].id if users else None
         for udoc in existing:
             udata = udoc.to_dict() or {}
-            if udoc.id != current_account_id:
+            if str(udata.get("username", "")).strip().lower() == username and udoc.id != current_account_id:
                 return render_template("student_account.html", student=student, display_id=display_id, error="That username is already in use across IESC accounts.")
         account = {"username":username,"password":generate_password_hash(password),"role":"student","student_id":student_id,"portfolio_id":student.get("portfolio_id",_portfolio_id()),"school_name":session.get("school_name","Irshad Educational Academy"),"is_active":True,"updated_at":date.today().isoformat()}
         if users: users[0].reference.update(account)
@@ -632,8 +632,8 @@ def lms_accounts():
         elif not name or not username or not password:
             error = "Name, username/email and password are required."
         else:
-            matches = db.collection("users").where("username", "==", username).get()
-            if matches:
+            matches = db.collection("users").get()
+            if any(str((doc.to_dict() or {}).get("username", "")).strip().lower() == username for doc in matches):
                 error = "That username/email is already in use across IESC accounts."
             else:
                 account = {
