@@ -177,7 +177,12 @@ def feature(feature):
     elif feature == "library": rows = _docs("lms_library")
     elif feature == "quizzes": rows = _docs("lms_quizzes")
     elif feature == "achievements": rows = _docs("lms_achievements")
-    elif feature == "parents": rows = _docs("parent_accounts")
+    elif feature == "parents":
+        # Never pass stored password hashes into a template or browser response.
+        rows = [
+            {key: value for key, value in row.items() if key != "password"}
+            for row in _docs("parent_accounts")
+        ]
     elif feature == "permissions": rows = _docs("lms_permissions")
     elif feature == "audit": rows = _docs("lms_audit_logs")
     elif feature == "portfolios": rows = _docs("lms_portfolios")
@@ -408,7 +413,9 @@ def save(feature):
             return "Quiz marks and duration must be valid positive values.", 400
         data["total_marks"] = total_marks
         data["duration_minutes"] = duration
-    _add(collection, data); _audit("create", collection, str(data))
+    _add(collection, data)
+    # Audit metadata must never contain credential material or full record data.
+    _audit("create", collection, f"Created {feature} record")
     return redirect(url_for("lms_plus.feature", feature=feature))
 
 @plus_bp.route("/lms-plus/<feature>/delete", methods=["POST"])
