@@ -82,12 +82,12 @@ Open `http://127.0.0.1:5000` in your web browser.
    - `FIREBASE_CREDENTIALS_JSON`: Copy and paste the entire raw JSON text content of your `serviceAccountKey.json`.
    - `SECRET_KEY`: (Optional) Custom Flask secret key.
    - `ADMIN_USERNAME` & `ADMIN_PASSWORD`: (Optional) Credentials for admin login.
-   - `FACULTY_USERNAME` & `FACULTY_PASSWORD`: (Optional) Credentials for staff login.
+   - `STAFF_USERNAME` & `STAFF_PASSWORD`: (Optional) Credentials for staff login.
 4. Click **Deploy**.
 
 ---
 
 ## 🔐 Credentials (Default Local Development)
 
-- **Admin Login**: `admin` / `admin123`
+- **Admin Login**: `admin` / `admin1234`
 - **Faculty Login**: `staff` / `staff123`
