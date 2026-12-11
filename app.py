@@ -2107,10 +2107,6 @@ def generate_all_challans():
             + annual_fee
             + stationery_fee
         )
-        if discount > combined_other_fee + late_fee + sum(
-            safe_money(student.get("monthly_fee")) for student in get_portfolio_docs("students")
-        ):
-            return "Discount cannot exceed the total fees.", 400
 
         docs = get_portfolio_docs(
             "students"
@@ -2131,6 +2127,12 @@ def generate_all_challans():
                 ) or ""
             )
         )
+
+        if any(
+            discount > safe_money(student.get("monthly_fee")) + combined_other_fee + late_fee
+            for student in student_list
+        ):
+            return "Discount cannot exceed an individual student's total fee.", 400
 
         challans = []
 
