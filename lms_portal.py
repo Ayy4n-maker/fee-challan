@@ -405,7 +405,7 @@ def student_account(student_id):
             udata = udoc.to_dict() or {}
             if str(udata.get("username", "")).strip().lower() == username and udoc.id != current_account_id:
                 return render_template("student_account.html", student=student, display_id=display_id, error="That username is already in use across IESC accounts.")
-        account = {"username":username,"password":generate_password_hash(password),"role":"student","student_id":student_id,"portfolio_id":student.get("portfolio_id",_portfolio_id()),"school_name":session.get("school_name","Irshad Educational Academy"),"is_active":True,"updated_at":date.today().isoformat()}
+        account = {"username":username,"name":student.get("student_name", student.get("name", username)),"password":generate_password_hash(password),"role":"student","student_id":student_id,"portfolio_id":student.get("portfolio_id",_portfolio_id()),"school_name":session.get("school_name","Irshad Educational Academy"),"is_active":True,"updated_at":date.today().isoformat()}
         if users: users[0].reference.update(account)
         else: db.collection("users").add(account)
         return redirect(url_for("admin"))
