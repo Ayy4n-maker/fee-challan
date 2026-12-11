@@ -352,6 +352,8 @@ def save(feature):
         parent_password = request.form.get("password", "").strip()
         if not parent_password or not data.get("username"):
             return redirect(url_for("lms_plus.feature", feature=feature))
+        if len(data["username"]) > 150 or len(parent_password) < 8 or len(parent_password) > 128:
+            return "Use a parent username up to 150 characters and a password between 8 and 128 characters.", 400
         if not any(student.get("id") == data.get("student_id") for student in _docs("students")):
             return "Select a valid student from this portfolio.", 400
         existing_parents = get_firestore_db().collection("parent_accounts").get()
