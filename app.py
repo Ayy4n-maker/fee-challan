@@ -1681,19 +1681,6 @@ def generate_challan(student_id):
             return "Fee amounts must be valid finite numbers.", 400
         if any(value < 0 for value in (tuition_fee, other_fee, late_fee, discount)):
             return "Fee amounts cannot be negative.", 400
-        annual_fee = 0.0
-        stationery_fee = 0.0
-        if existing_doc and str(existing_data.get("status", "")).upper() != "PAID":
-            _, annual_fee, stationery_fee = fee_breakdown(existing_data)
-
-        if discount > tuition_fee + other_fee + annual_fee + stationery_fee + late_fee:
-            return "Discount cannot exceed the total fee.", 400
-
-        total_payable = max(
-            tuition_fee + other_fee + annual_fee + stationery_fee + late_fee - discount,
-            0.0
-        )
-
         all_student_payments = (
             db.collection("fee_payments")
             .where(
@@ -1716,6 +1703,19 @@ def generate_challan(student_id):
                 existing_doc = p_doc
                 existing_data = payment_data
                 break
+
+        annual_fee = 0.0
+        stationery_fee = 0.0
+        if existing_doc and str(existing_data.get("status", "")).upper() != "PAID":
+            _, annual_fee, stationery_fee = fee_breakdown(existing_data)
+
+        if discount > tuition_fee + other_fee + annual_fee + stationery_fee + late_fee:
+            return "Discount cannot exceed the total fee.", 400
+
+        total_payable = max(
+            tuition_fee + other_fee + annual_fee + stationery_fee + late_fee - discount,
+            0.0
+        )
 
         if existing_doc:
 
