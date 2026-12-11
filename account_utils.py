@@ -5,6 +5,12 @@ import string
 from werkzeug.security import generate_password_hash
 
 
+def generate_iesc_password():
+    """Create a strong random password suitable for manual sharing."""
+    alphabet = string.ascii_letters + string.digits
+    return "".join(secrets.choice(alphabet) for _ in range(14))
+
+
 def generate_iesc_credentials(db):
     """Return a unique numeric IESC username and a one-time display password.
 
@@ -20,8 +26,7 @@ def generate_iesc_credentials(db):
             .get()
         )
         if not matches:
-            alphabet = string.ascii_letters + string.digits
-            password = "".join(secrets.choice(alphabet) for _ in range(14))
+            password = generate_iesc_password()
             return {
                 "username": username,
                 "password": password,
