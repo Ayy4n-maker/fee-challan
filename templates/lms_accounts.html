@@ -52,7 +52,10 @@
 <td>{{ {'admin':'Admin','staff':'Faculty','student':'Student'}.get(u.get('role'),u.get('role','—')) }}</td>
 <td>{% if u.get('role') == 'student' %}{{ u.get('class_name','Not assigned') }}{% else %}—{% endif %}</td>
 <td>{{ u.get('created_at','—') }}</td>
-<td>{% if u.get('role') == 'student' and u.get('student_id') %}<a class="iesc-btn light" href="/students/update/{{ u.student_id }}">Edit</a>{% elif u.get('role') == 'staff' and u.get('teacher_id') %}<a class="iesc-btn light" href="/teachers/update/{{ u.teacher_id }}">Edit</a>{% else %}—{% endif %}</td>
+<td>
+{% if u.get('role') == 'student' and u.get('student_id') %}<a class="iesc-btn light" href="/students/update/{{ u.student_id }}">Edit</a>{% elif u.get('role') == 'staff' and u.get('teacher_id') %}<a class="iesc-btn light" href="/teachers/update/{{ u.teacher_id }}">Edit</a>{% endif %}
+{% if u.get('role') in ['staff','student'] %}<form method="post" style="display:inline" onsubmit="return confirm('Generate a new password for this account? The old password will stop working.');"><input type="hidden" name="action" value="reset_password"><input type="hidden" name="account_id" value="{{ u.id }}"><button class="iesc-btn light" type="submit">Reset login</button></form>{% endif %}
+</td>
 </tr>
 {% endfor %}
 </tbody></table></div>
