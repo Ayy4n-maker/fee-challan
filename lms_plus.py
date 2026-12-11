@@ -549,6 +549,8 @@ def quiz_attempt(quiz_id):
     if not student or not quiz_doc.exists or not _in_portfolio(quiz_doc.to_dict() or {}):
         return "Quiz not found.", 404
     quiz = quiz_doc.to_dict() or {}
+    if quiz.get("student_id") and quiz.get("student_id") != student_id:
+        return "This quiz is not assigned to your account.", 403
     if quiz.get("class_id") and quiz.get("class_id") != student.get("class_id"):
         return "This quiz is not assigned to your class.", 403
     answers = {k:v for k,v in request.form.items() if k.startswith("q_")}
