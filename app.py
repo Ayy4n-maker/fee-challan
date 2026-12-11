@@ -27,7 +27,7 @@ app.secret_key = _secret_key
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=bool(os.environ.get("VERCEL")),
+    SESSION_COOKIE_SECURE=bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")),
     PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),
     MAX_CONTENT_LENGTH=5 * 1024 * 1024,
 )
