@@ -5,7 +5,8 @@
 
     <meta charset="UTF-8">
 
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n    <meta http-equiv="Cache-Control" content="no-store">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-store">
 
     <title>Add Student | IESC</title>
 
@@ -224,7 +225,7 @@
             <p style="color:#166534;background:#f0fdf4;padding:12px;border-radius:8px;margin:12px 0">Student record and login account were created successfully. Save these credentials now; the password will not be shown again.</p>
             <label>Username</label><input id="generatedUsername" readonly value="{{ credentials.username }}">
             <label style="margin-top:12px">Temporary password</label><input id="generatedPassword" readonly value="{{ credentials.password }}">
-            <div class="buttons"><button type="button" class="btn btn-save" onclick="navigator.clipboard.writeText('Username: '+document.getElementById('generatedUsername').value+'\\nPassword: '+document.getElementById('generatedPassword').value)">Copy Credentials</button><a href="/students" class="btn btn-cancel">Return to Students</a></div>
+            <div class="buttons"><button type="button" class="btn btn-save" onclick="navigator.clipboard.writeText('Username: '+document.getElementById('generatedUsername').value+' | Password: '+document.getElementById('generatedPassword').value)">Copy Credentials</button><a href="/students" class="btn btn-cancel">Return to Students</a></div>
             {% else %}
             <form method="POST" action="/students/add">
 
@@ -578,7 +579,7 @@
             </div>
 
         </form>
-
+            {% endif %}
 
         <!-- FOOTER -->
 
