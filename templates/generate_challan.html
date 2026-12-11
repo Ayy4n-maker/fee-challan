@@ -356,6 +356,20 @@
                     <td>Rs. {{ "%.2f"|format(other_fee) }}</td>
                 </tr>
 
+                {% if annual_fee and annual_fee > 0 %}
+                <tr>
+                    <td>Annual Fee</td>
+                    <td>Rs. {{ "%.2f"|format(annual_fee) }}</td>
+                </tr>
+                {% endif %}
+
+                {% if stationery_fee and stationery_fee > 0 %}
+                <tr>
+                    <td>Stationery / Exam Fee</td>
+                    <td>Rs. {{ "%.2f"|format(stationery_fee) }}</td>
+                </tr>
+                {% endif %}
+
                 <tr>
                     <td>Late Fee</td>
                     <td>Rs. {{ "%.2f"|format(late_fee) }}</td>
