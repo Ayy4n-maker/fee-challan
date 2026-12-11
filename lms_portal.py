@@ -747,11 +747,24 @@ def lms_accounts():
                     if error:
                         pass
                     else:
+                        existing_student_docs = _docs("students")
+                        serials = []
+                        for existing_student_doc in existing_student_docs:
+                            raw_serial = (existing_student_doc.to_dict() or {}).get("serial_id")
+                            try:
+                                if raw_serial not in (None, ""):
+                                    serials.append(int(raw_serial))
+                            except (TypeError, ValueError, OverflowError):
+                                continue
+                        next_serial = max(max(serials, default=0), len(existing_student_docs)) + 1
                         student_ref = db.collection("students").document()
                         batch.set(student_ref, {
                             "student_name": name,
                             "name": name,
                             "email": email,
+                            "roll_no": "",
+                            "monthly_fee": 0.0,
+                            "serial_id": next_serial,
                             "class_name": (selected_class or {}).get("class_name", class_name),
                             "class_code": (selected_class or {}).get("class_code", ""),
                             "class_id": class_id,
