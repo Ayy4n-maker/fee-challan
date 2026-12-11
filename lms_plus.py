@@ -329,7 +329,8 @@ def save(feature):
     guard = _role_required()
     if guard: return guard
     if not (_admin() or _staff()): return "Permission denied", 403
-    if feature == "portfolios" and not _admin(): return "Permission denied", 403
+    if not _feature_allowed_for_current_user(feature):
+        return "Permission denied", 403
     maps = {
       "academic": ("academic_terms", ["name","start_date","end_date","status"]),
       "subjects": ("subjects", ["name","code","description"]),
@@ -370,6 +371,8 @@ def save(feature):
         assigned_students = _staff_student_ids()
         if feature in {"quizzes", "timetable"} and not data.get("class_id"):
             return "Choose one of your assigned classes.", 400
+        if feature == "achievements" and not data.get("student_id"):
+            return "Select a student from your assigned classes.", 400
         if data.get("class_id") and data["class_id"] not in assigned_classes:
             return "You can only manage your assigned classes.", 403
         if data.get("student_id") and data["student_id"] not in assigned_students:
