@@ -528,20 +528,10 @@ def admin():
 
     try:
 
-        staff_docs = (
-            db.collection("users")
-            .where(
-                "portfolio_id",
-                "==",
-                pid
-            )
-            .where(
-                "role",
-                "==",
-                "staff"
-            )
-            .get()
-        )
+        staff_docs = [
+            doc for doc in get_portfolio_docs("users")
+            if (doc.to_dict() or {}).get("role") == "staff"
+        ]
 
         if staff_docs:
 
