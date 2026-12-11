@@ -116,7 +116,7 @@ def home():
     s=students(); a=records("attendance"); r=records("results"); ass=records("assignments")
     present=sum(1 for x in a if str(x.get("status","")).upper() in ("PRESENT","P","1","TRUE","LATE"))
     marks=[value for x in r if (value := score_percent(x)) is not None]
-    return render_template("lms_enterprise.html",page="home",metrics={"students":len(s),"classes":len(docs("classes")),"attendance":round(present*100/len(a)) if a else 0,"pending":sum(1 for x in ass if str(x.get("status","")).lower() not in ("submitted","graded","complete")),"average":round(sum(marks)/len(marks),1) if marks else 0},rows=[],analytics=[],timeline=[])
+    return render_template("lms_enterprise.html",page="home",metrics={"students":len(s),"classes":len(class_ids()) if staff() else len(docs("classes")),"attendance":round(present*100/len(a)) if a else 0,"pending":sum(1 for x in ass if str(x.get("status","")).lower() not in ("submitted","graded","complete")),"average":round(sum(marks)/len(marks),1) if marks else 0},rows=[],analytics=[],timeline=[])
 
 @enterprise_bp.route("/lms-enterprise/analytics")
 def analytics():
@@ -250,7 +250,7 @@ def permission_save():
             return "Invalid role.",400
         if new_role == "admin" and row.get("role") != "admin":
             return "New Admin accounts must be created through the approved account setup process.",403
-        if row.get("username") == session.get("username") and new_role != "admin":
+        if str(row.get("username", "")).strip().lower() == str(session.get("username", "")).strip().lower() and new_role != "admin":
             return "You cannot remove your own Admin access.",403
         ref.update({
             "role":new_role,
