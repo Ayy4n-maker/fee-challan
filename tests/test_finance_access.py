@@ -101,6 +101,90 @@ class FinanceAndAccessTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.headers["Location"].endswith("/admin-login"))
 
+    def test_faculty_cannot_open_legacy_financial_or_student_admin_pages(self):
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["staff_logged_in"] = True
+            session["portfolio_id"] = "default_portfolio"
+        for path in ("/students", "/teachers", "/expenses", "/generate-challan"):
+            with self.subTest(path=path):
+                response = client.get(path)
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(response.headers["Location"].endswith("/admin-login"))
+
+    def test_faculty_cannot_run_legacy_bulk_deletions(self):
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["staff_logged_in"] = True
+            session["portfolio_id"] = "default_portfolio"
+        for path in ("/students/delete-all", "/teachers/delete-all", "/expenses/delete-all"):
+            with self.subTest(path=path):
+                response = client.post(path, headers={"Origin": "http://localhost"})
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(response.headers["Location"].endswith("/admin-login"))
+
+    def test_individual_challan_rejects_malformed_fee_input(self):
+        from unittest.mock import patch
+
+        class StudentDocument:
+            exists = True
+            def to_dict(self):
+                return {
+                    "portfolio_id": "default_portfolio",
+                    "student_name": "Test Student",
+                    "monthly_fee": 100,
+                }
+
+        class StudentCollection:
+            def document(self, _student_id):
+                class Ref:
+                    def get(self):
+                        return StudentDocument()
+                return Ref()
+
+        class FakeDB:
+            def collection(self, _name):
+                return StudentCollection()
+
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["portfolio_id"] = "default_portfolio"
+        with patch("app.get_firestore_db", return_value=FakeDB()):
+            response = client.post(
+                "/students/generate/student-test",
+                data={"tuition_fee": "100", "other_fee": "invalid", "late_fee": "0", "discount": "0"},
+                headers={"Origin": "http://localhost"},
+            )
+        self.assertEqual(response.status_code, 400)
+
+    def test_bulk_challan_rejects_malformed_fee_input(self):
+        from unittest.mock import patch
+
+        class FakeDB:
+            def collection(self, _name):
+                raise AssertionError("Database writes must not start for invalid amounts.")
+
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["portfolio_id"] = "default_portfolio"
+        with patch("app.get_firestore_db", return_value=FakeDB()):
+            response = client.post(
+                "/students/generate-all",
+                data={
+                    "fee_date": "2026-12-10",
+                    "due_date": "2026-12-20",
+                    "other_fee": "not-a-number",
+                    "annual_fee": "0",
+                    "stationery_fee": "0",
+                    "late_fee": "0",
+                    "discount": "0",
+                },
+                headers={"Origin": "http://localhost"},
+            )
+        self.assertEqual(response.status_code, 400)
+
     def test_faculty_cannot_submit_bulk_fee_deletion(self):
         client = app.test_client()
         with client.session_transaction() as session:
