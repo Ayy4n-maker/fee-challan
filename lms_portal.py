@@ -228,7 +228,7 @@ def faculty_classes():
 @lms_bp.route("/student-login", methods=["GET","POST"])
 def student_login():
     if request.method == "POST":
-        username = request.form.get("username","").strip().lower()
+        username = request.form.get("username","").strip().lower().lower()
         password = request.form.get("password","")
         db = get_firestore_db()
         try:
