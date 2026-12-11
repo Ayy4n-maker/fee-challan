@@ -71,13 +71,13 @@ def _staff_can_manage(row):
     row = row or {}
     if not _staff():
         return False
-    if row.get("created_by") == session.get("username"):
-        return True
-    if row.get("class_id") and row.get("class_id") in _staff_class_ids():
-        return True
-    if row.get("student_id") and row.get("student_id") in _staff_student_ids():
-        return True
-    return False
+    # Explicit class/student ownership takes precedence over who created the
+    # record. A former teacher must not retain access after reassignment.
+    if row.get("class_id"):
+        return row.get("class_id") in _staff_class_ids()
+    if row.get("student_id"):
+        return row.get("student_id") in _staff_student_ids()
+    return row.get("created_by") == session.get("username")
 
 def _allowed():
     return _admin() or _staff() or _student()
