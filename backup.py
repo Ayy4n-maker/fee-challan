@@ -2,6 +2,7 @@ from io import BytesIO
 from datetime import date, datetime
 import calendar
 import math
+import os
 
 from flask import render_template, request, redirect, url_for, session, send_file
 from openpyxl import Workbook
@@ -717,4 +718,4 @@ def _add_backup_button(response):
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1")
