@@ -1046,13 +1046,14 @@ def lms_classes():
         row["id"] = doc.id
         allocations.append(row)
 
-    teacher_classes = {}
+    teacher_load = {}
     for row in allocations:
-        teacher_classes.setdefault(row.get("teacher_id"), set()).add(row.get("class_id"))
-    teacher_load = {
-        teacher_id: len(class_ids)
-        for teacher_id, class_ids in teacher_classes.items()
-    }
+        subject = str(row.get("subject_name", row.get("subject", ""))).strip().lower()
+        if subject == "class teacher":
+            continue
+        teacher_id = row.get("teacher_id")
+        if teacher_id:
+            teacher_load[teacher_id] = teacher_load.get(teacher_id, 0) + 1
 
     students = []
     for doc in _docs("students"):
