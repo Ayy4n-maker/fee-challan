@@ -720,7 +720,7 @@ def lms_accounts():
         u = doc.to_dict() or {}
         u["id"] = doc.id
         users.append(u)
-    users.sort(key=lambda u: (u.get("role", ""), u.get("name", u.get("username", "")).lower()))
+    users.sort(key=lambda u: (str(u.get("role") or ""), str(u.get("name") or u.get("username") or "").lower()))
 
     classes = []
     for doc in _docs("classes"):
