@@ -234,6 +234,10 @@ def student_login():
         try:
             # Username lookup avoids downloading every student account at login.
             users = db.collection("users").where("username","==",username).get()
+            if not users:
+                # Support legacy accounts whose usernames were stored with
+                # uppercase characters before username normalization.
+                users = db.collection("users").where("role","==","student").get()
             for doc in users:
                 u = doc.to_dict() or {}
                 if u.get("role") != "student" or u.get("is_active") is False:
