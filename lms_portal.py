@@ -1027,7 +1027,7 @@ def lms_performance():
         if sid:
             item = attendance_by_student.setdefault(sid, {"total": 0, "present": 0})
             item["total"] += 1
-            if str(record.get("status", "")).upper() in ("PRESENT", "P", "1", "TRUE"):
+            if str(record.get("status", "")).upper() in ("PRESENT", "P", "1", "TRUE", "LATE"):
                 item["present"] += 1
 
     results_by_student = {}
