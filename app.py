@@ -3042,9 +3042,7 @@ def update_teacher(teacher_id):
 
         try:
 
-            salary = float(
-                salary
-            )
+            salary = safe_money(salary)
 
         except (
             ValueError,
@@ -3196,11 +3194,7 @@ def expenses():
 
     total_expenses_sum = sum(
 
-        float(
-            e.get(
-                "amount"
-            ) or 0
-        )
+        safe_money(e.get("amount"))
 
         for e in expense_list
 
