@@ -56,6 +56,18 @@ def safe_money(value, default=0.0):
     return amount
 
 
+def fee_breakdown(payment):
+    """Return a consistent, non-duplicated fee breakdown for old and new challans."""
+    payment = payment or {}
+    other_fee = safe_money(payment.get("other_fee"))
+    annual_fee = safe_money(payment.get("annual_fee"))
+    stationery_fee = safe_money(payment.get("stationery_fee"))
+    if payment.get("fee_breakdown_version") != 2:
+        # Legacy bulk challans included annual/stationery in other_fee too.
+        other_fee = max(0.0, other_fee - annual_fee - stationery_fee)
+    return other_fee, annual_fee, stationery_fee
+
+
 def short_id(doc_id):
     """Return the first 8 characters of a Firestore document ID."""
     return str(doc_id)[:8].upper()
@@ -1669,19 +1681,18 @@ def generate_challan(student_id):
             return "Fee amounts must be valid finite numbers.", 400
         if any(value < 0 for value in (tuition_fee, other_fee, late_fee, discount)):
             return "Fee amounts cannot be negative.", 400
-        if discount > tuition_fee + other_fee + late_fee:
+        annual_fee = 0.0
+        stationery_fee = 0.0
+        if existing_doc and str(existing_data.get("status", "")).upper() != "PAID":
+            _, annual_fee, stationery_fee = fee_breakdown(existing_data)
+
+        if discount > tuition_fee + other_fee + annual_fee + stationery_fee + late_fee:
             return "Discount cannot exceed the total fee.", 400
 
-        total_payable = (
-            tuition_fee
-            + other_fee
-            + late_fee
-            - discount
+        total_payable = max(
+            tuition_fee + other_fee + annual_fee + stationery_fee + late_fee - discount,
+            0.0
         )
-
-        if total_payable < 0:
-
-            total_payable = 0.0
 
         all_student_payments = (
             db.collection("fee_payments")
@@ -1694,18 +1705,16 @@ def generate_challan(student_id):
         )
 
         existing_doc = None
+        existing_data = {}
 
         for p_doc in all_student_payments:
-
+            payment_data = p_doc.to_dict() or {}
             if (
-                p_doc.to_dict().get(
-                    "fee_month"
-                )
-                == fee_month
+                payment_data.get("fee_month") == fee_month
+                and is_doc_in_portfolio(payment_data)
             ):
-
                 existing_doc = p_doc
-
+                existing_data = payment_data
                 break
 
         if existing_doc:
