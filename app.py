@@ -848,7 +848,7 @@ def register():
         batch.commit()
 
         session.clear()
-            session.permanent = True
+        session.permanent = True
 
         session["admin_logged_in"] = True
 
