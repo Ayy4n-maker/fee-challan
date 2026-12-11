@@ -40,7 +40,6 @@
 <select name="student_id"><option value="">Entire class / unspecified</option>{% for s in students %}<option value="{{ s.id }}">{{ s.name }}{% if s.class_name %} — {{ s.class_name }}{% endif %}</option>{% endfor %}</select>
 </label>
 <label>Class / Section<input name="class_name" placeholder="e.g. Class 8"></label>
-{% endif %}
 {% elif not is_admin and collection in ['materials','announcements'] %}
 <label>Teaching class
 <select name="class_id" required>
