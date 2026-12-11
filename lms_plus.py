@@ -349,7 +349,11 @@ def save(feature):
         parent_password = request.form.get("password", "").strip()
         if not parent_password or not data.get("username"):
             return redirect(url_for("lms_plus.feature", feature=feature))
-        if get_firestore_db().collection("parent_accounts").where("username", "==", data["username"].lower()).get():
+        existing_parents = get_firestore_db().collection("parent_accounts").get()
+        if any(
+            str((doc.to_dict() or {}).get("username", "")).strip().lower() == data["username"].lower()
+            for doc in existing_parents
+        ):
             return "That parent username is already in use.", 409
         data["username"] = data["username"].lower()
         data["password"] = generate_password_hash(parent_password)
