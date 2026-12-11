@@ -778,6 +778,7 @@ def lms_accounts():
                         "created_at": date.today().isoformat(),
                     })
                     account["student_id"] = student_ref.id
+                    account["class_name"] = (selected_class or {}).get("class_name", class_name)
                 else:
                     teacher_ref = db.collection("teachers").document()
                     batch.set(teacher_ref, {
