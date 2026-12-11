@@ -564,6 +564,8 @@ def quiz_attempt(quiz_id):
 def parent_login():
     if request.method == "POST":
         uname=request.form.get("username","").strip().lower(); password=request.form.get("password","")
+        if not uname or not password or len(uname) > 150 or len(password) > 128:
+            return render_template("lms_plus.html", mode="login", error="Invalid parent credentials.", features=FEATURES, rows=[])
         parent_collection = get_firestore_db().collection("parent_accounts")
         parent_docs = parent_collection.where("username", "==", uname).get()
         if not parent_docs:
