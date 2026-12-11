@@ -371,6 +371,14 @@ def _apply_security_headers(response):
 
 @app.before_request
 def _refresh_authenticated_session():
+    # Remove password hashes from cookies issued by older application versions.
+    for key in ("student_user", "parent_user"):
+        account = session.get(key)
+        if isinstance(account, dict) and "password" in account:
+            safe_account = dict(account)
+            safe_account.pop("password", None)
+            session[key] = safe_account
+
     if any(session.get(key) is True for key in (
         "admin_logged_in", "staff_logged_in", "student_logged_in", "parent_logged_in"
     )):
