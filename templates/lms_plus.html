@@ -14,8 +14,8 @@
 <aside class="iesc-sidebar"><div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>Expanded Suite</span></div></div>
 <nav class="iesc-nav"><div class="iesc-nav-label">LMS</div>
 <a href="/lms-plus">🏠 <span>Command Centre</span></a>
-<a href="/admin-lms">◀ <span>Classic LMS</span></a>
-{% for label,key,desc in features %}{% if key != "portfolios" %}<a href="/lms-plus/{{key}}">▣ <span>{{label}}</span></a>{% endif %}{% endfor %}
+{% if session.get("admin_logged_in") %}<a href="/admin-lms">◀ <span>Admin Portal</span></a>{% elif session.get("staff_logged_in") %}<a href="/staff-lms">◀ <span>Faculty Portal</span></a>{% elif session.get("student_logged_in") %}<a href="/student">◀ <span>Student Portal</span></a>{% endif %}
+{% for label,key,desc in features %}{% if session.get("admin_logged_in") or (session.get("staff_logged_in") and key not in ["portfolios","parents","permissions","audit","fees","command","student-id"]) or (session.get("student_logged_in") and key in ["submissions","analytics","notifications","messages","library","quizzes","achievements","fees","student-id"]) %}<a href="/lms-plus/{{key}}">▣ <span>{{label}}</span></a>{% endif %}{% endfor %}
 {% if session.get('student_logged_in') %}<a href="/student">🎓 <span>Student Portal</span></a>{% endif %}
 {% if session.get('parent_logged_in') %}<a href="/parent">👨‍👩‍👧 <span>Parent Portal</span></a>{% endif %}
 <a href="/lms-plus/logout">🚪 <span>Logout</span></a></nav></aside>
@@ -34,7 +34,7 @@
 
 {% elif mode=="dashboard" %}
 <div class="iesc-grid">{% for key,label,icon in [('students','Students','🎓'),('teachers','Teachers','👩‍🏫'),('classes','Classes','🏫'),('subjects','Subjects','📚'),('assignments','Assignments','📝'),('submissions','Submissions','📥'),('quizzes','Quizzes','🧠'),('materials','Library Resources','📖')] %}<div class="iesc-card iesc-stat"><div class="icon">{{icon}}</div><div class="label">{{label}}</div><div class="value">{{counts.get(key,0)}}</div><div class="hint">Current portfolio</div></div>{% endfor %}</div>
-<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>All LMS Modules</h2><p>Everything added in the expanded academic suite.</p></div></div><div class="plus-grid">{% for label,key,desc in features %}{% if key != "portfolios" %}<a class="iesc-action plus-feature" href="/lms-plus/{{key}}"><div class="icon">▣</div><div><strong>{{label}}</strong><span>{{desc}}</span></div></a>{% endif %}{% endfor %}</div></div>
+<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>All LMS Modules</h2><p>Everything added in the expanded academic suite.</p></div></div><div class="plus-grid">{% for label,key,desc in features %}{% if session.get("admin_logged_in") or (session.get("staff_logged_in") and key not in ["portfolios","parents","permissions","audit","fees","command","student-id"]) or (session.get("student_logged_in") and key in ["submissions","analytics","notifications","messages","library","quizzes","achievements","fees","student-id"]) %}<a class="iesc-action plus-feature" href="/lms-plus/{{key}}"><div class="icon">▣</div><div><strong>{{label}}</strong><span>{{desc}}</span></div></a>{% endif %}{% endfor %}</div></div>
 
 {% else %}
 <div class="iesc-card iesc-panel">
