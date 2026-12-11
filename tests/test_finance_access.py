@@ -318,6 +318,45 @@ class FinanceAndAccessTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_student_cannot_attempt_quiz_assigned_to_another_student(self):
+        from unittest.mock import patch
+
+        class QuizDocument:
+            exists = True
+            def to_dict(self):
+                return {
+                    "portfolio_id": "default_portfolio",
+                    "student_id": "student-b",
+                    "class_id": "class-a",
+                }
+
+        class QuizReference:
+            def get(self):
+                return QuizDocument()
+
+        class QuizCollection:
+            def document(self, _quiz_id):
+                return QuizReference()
+
+        class FakeDB:
+            def collection(self, _name):
+                return QuizCollection()
+
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["student_logged_in"] = True
+            session["student_user"] = {"student_id": "student-a", "username": "student-a"}
+            session["portfolio_id"] = "default_portfolio"
+        with patch("lms_plus._docs", return_value=[{
+            "id": "student-a", "class_id": "class-a", "portfolio_id": "default_portfolio"
+        }]), patch("lms_plus.get_firestore_db", return_value=FakeDB()):
+            response = client.post(
+                "/lms-plus/quizzes/quiz-1/attempt",
+                data={"q_1": "A"},
+                headers={"Origin": "http://localhost"},
+            )
+        self.assertEqual(response.status_code, 403)
+
     def test_bootstrap_credentials_cannot_override_an_existing_disabled_admin(self):
         class FakeDoc:
             id = "disabled-admin"
