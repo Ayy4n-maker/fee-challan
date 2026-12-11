@@ -2,6 +2,8 @@
 
 A Flask web application integrated with **Firebase Firestore** for managing student records, generating fee challans, tracking fee payments (Paid, Unpaid, Overdue), and ready for deployment on **Vercel**.
 
+> Production release: the latest IESC LMS fixes are on the `main` branch.
+
 ---
 
 ## 🌟 Features
