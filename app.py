@@ -523,31 +523,6 @@ def admin():
         - total_expenses
     )
 
-    staff_username = STAFF_USERNAME
-    staff_password = "********"
-
-    try:
-
-        staff_docs = [
-            doc for doc in get_portfolio_docs("users")
-            if (doc.to_dict() or {}).get("role") == "staff"
-        ]
-
-        if staff_docs:
-
-            st = staff_docs[0].to_dict() or {}
-
-            staff_username = st.get(
-                "username",
-                staff_username
-            )
-
-    except Exception as e:
-
-        print(
-            f"Error fetching staff user credentials: {e}"
-        )
-
     return render_template(
         "admin.html",
 
