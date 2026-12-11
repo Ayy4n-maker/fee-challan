@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, request, redirect, url_for, session, g
 from datetime import date
+import math
 from urllib.parse import urlparse
 from werkzeug.security import generate_password_hash
 from firebase_config import get_firestore_db
@@ -496,6 +497,24 @@ def lms_manage(collection):
         selected_subject = request.form.get("subject", "").strip()
         selected_student_id = request.form.get("student_id", "").strip()
         file_url = request.form.get("file_url", "").strip()
+        marks_value = None
+        max_marks_value = None
+        if collection == "results":
+            raw_marks = request.form.get("marks", "").strip()
+            raw_max_marks = request.form.get("max_marks", "").strip()
+            try:
+                marks_value = float(raw_marks)
+                max_marks_value = float(raw_max_marks)
+                if (
+                    not math.isfinite(marks_value)
+                    or not math.isfinite(max_marks_value)
+                    or marks_value < 0
+                    or max_marks_value <= 0
+                    or marks_value > max_marks_value
+                ):
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                error = "Enter valid marks between zero and the maximum marks."
 
         if file_url:
             parsed_file_url = urlparse(file_url)
@@ -544,8 +563,8 @@ def lms_manage(collection):
                 "date": request.form.get("date", "").strip() or date.today().isoformat(),
                 "due_date": request.form.get("due_date", "").strip(),
                 "status": request.form.get("status", "Published").strip(),
-                "marks": request.form.get("marks", "").strip(),
-                "max_marks": request.form.get("max_marks", "").strip(),
+                "marks": marks_value if collection == "results" else request.form.get("marks", "").strip(),
+                "max_marks": max_marks_value if collection == "results" else request.form.get("max_marks", "").strip(),
                 "file_url": file_url,
                 "message": request.form.get("message", "").strip(),
                 "portfolio_id": _portfolio_id(),
