@@ -1,6 +1,9 @@
 import unittest
 
+from flask import session
+
 from app import app, safe_money
+from lms_enterprise import in_portfolio, score_percent
 from backup import _date_match
 
 
@@ -58,6 +61,27 @@ class FinanceAndAccessTests(unittest.TestCase):
         with client.session_transaction() as session:
             self.assertNotIn("staff_logged_in", session)
             self.assertNotIn("student_logged_in", session)
+
+    def test_enterprise_portfolio_check_blocks_unscoped_cross_tenant_rows(self):
+        with app.test_request_context("/"):
+            session["portfolio_id"] = "campus_b"
+            self.assertTrue(in_portfolio({"portfolio_id": "campus_b"}))
+            self.assertFalse(in_portfolio({"portfolio_id": "campus_a"}))
+            self.assertFalse(in_portfolio({"portfolio_id": ""}))
+            self.assertFalse(in_portfolio({}))
+
+    def test_enterprise_portfolio_check_keeps_legacy_default_rows(self):
+        with app.test_request_context("/"):
+            session["portfolio_id"] = "default_portfolio"
+            self.assertTrue(in_portfolio({"portfolio_id": "default_portfolio"}))
+            self.assertTrue(in_portfolio({}))
+            self.assertFalse(in_portfolio({"portfolio_id": "campus_b"}))
+
+    def test_enterprise_score_uses_percentage_and_rejects_invalid_marks(self):
+        self.assertEqual(score_percent({"marks": 45, "max_marks": 50}), 90.0)
+        self.assertEqual(score_percent({"marks": 75}), 75.0)
+        self.assertIsNone(score_percent({"marks": 120, "max_marks": 100}))
+        self.assertIsNone(score_percent({"marks": "nan", "max_marks": 100}))
 
 
 if __name__ == "__main__":
