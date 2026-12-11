@@ -1062,7 +1062,7 @@ def lms_performance():
             marks, maximum = float(record.get("marks")), float(record.get("max_marks"))
             if math.isfinite(marks) and math.isfinite(maximum) and maximum > 0 and 0 <= marks <= maximum:
                 item["percentages"].append((marks / maximum) * 100)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             pass
 
     assignments_by_student = {}
