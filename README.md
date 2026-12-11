@@ -91,5 +91,5 @@ Open `http://127.0.0.1:5000` in your web browser.
 
 - Create individual Admin, Faculty and Student accounts through the protected account-management workflow.
 - Set unique `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `STAFF_USERNAME` and `STAFF_PASSWORD` environment variables when using the legacy bootstrap login.
-- Never use sample/default credentials on a public deployment. Use long, unique passwords and keep all credentials in Vercel Environment Variables or a local `.env` file that is excluded from Git.
+- Never use sample/default credentials on a public deployment. Use long, unique passwords and keep all credentials in Vercel Environment Variables or your local shell environment. A `.env` file is ignored by Git but is not loaded automatically by `python app.py`.
 - Never upload Firebase service-account JSON files, private keys, `.env` files or database exports to GitHub.
