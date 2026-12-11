@@ -46,6 +46,39 @@ def _staff():
 def _student():
     return session.get("student_logged_in") is True
 
+def _staff_class_ids():
+    if not _staff():
+        return set()
+    teacher_id = session.get("teacher_id", "")
+    ids = {
+        row.get("class_id") for row in _docs("class_teachers")
+        if row.get("teacher_id") == teacher_id and row.get("class_id")
+    }
+    ids.update(
+        row.get("id") for row in _docs("classes")
+        if row.get("teacher_id") == teacher_id and row.get("id")
+    )
+    return ids
+
+def _staff_student_ids():
+    class_ids = _staff_class_ids()
+    return {
+        row.get("id") for row in _docs("students")
+        if row.get("id") and row.get("class_id") in class_ids
+    }
+
+def _staff_can_manage(row):
+    row = row or {}
+    if not _staff():
+        return False
+    if row.get("created_by") == session.get("username"):
+        return True
+    if row.get("class_id") and row.get("class_id") in _staff_class_ids():
+        return True
+    if row.get("student_id") and row.get("student_id") in _staff_student_ids():
+        return True
+    return False
+
 def _allowed():
     return _admin() or _staff() or _student()
 
@@ -106,7 +139,7 @@ def _feature_allowed_for_current_user(feature):
     if _admin():
         return True
     if _staff():
-        return feature not in {"parents", "permissions", "audit", "portfolios"}
+        return feature not in {"parents", "permissions", "audit", "portfolios", "fees", "command", "student-id"}
     if _student():
         return feature in _student_allowed_features()
     return False
@@ -152,6 +185,16 @@ def feature(feature):
     elif feature == "command": rows = _command_rows()
     elif feature == "student-id": rows = [_student_card()] if _student() else _docs("students")
 
+    if _staff():
+        if feature == "submissions":
+            assigned_ids = _staff_student_ids()
+            rows = [
+                r for r in rows
+                if r.get("student_id") in assigned_ids
+                or r.get("class_id") in _staff_class_ids()
+                or r.get("created_by") == session.get("username")
+            ]
+
     if _student():
         sid = session.get("student_user", {}).get("student_id", "")
         username = session.get("student_user", {}).get("username", "")
@@ -160,7 +203,7 @@ def feature(feature):
         if feature == "submissions":
             rows = [r for r in rows if r.get("student_id") == sid]
         elif feature == "analytics":
-            rows = [r for r in rows if r.get("student") == student.get("student_name", student.get("name", ""))]
+            rows = [r for r in rows if r.get("student_id") == sid]
         elif feature == "notifications":
             allowed_audiences = {"all", "all students", str(sid).lower(), str(username).lower(),
                                  str(student.get("class_name", "")).strip().lower(), str(class_id).lower()}
@@ -178,6 +221,9 @@ def feature(feature):
 def _analytics():
     """Build analytics with indexed record maps instead of scanning every row for every student."""
     students = _docs("students")
+    if _staff():
+        assigned = _staff_student_ids()
+        students = [s for s in students if s.get("id") in assigned]
     results_by_student = {}
     for r in _docs("results"):
         results_by_student.setdefault(r.get("student_id"), []).append(r)
@@ -201,6 +247,7 @@ def _analytics():
         ar = round(present / len(aa) * 100) if aa else 0
         avg = round(sum(marks) / len(marks), 1) if marks else 0
         out.append({
+            "student_id": sid,
             "student": s.get("student_name", s.get("name","Student")),
             "class": s.get("class_name","—"),
             "attendance": ar,
@@ -260,7 +307,18 @@ def save(feature):
     data = {k: request.form.get(k,"").strip() for k in fields}
     if not data.get(fields[0]): return redirect(url_for("lms_plus.feature", feature=feature))
     if feature == "permissions": data["permissions"] = [x.strip() for x in data["permissions"].split(",") if x.strip()]
-    if feature == "parents": data["password"] = generate_password_hash(request.form.get("password","").strip())
+    if feature == "parents":
+        parent_password = request.form.get("password", "").strip()
+        if not parent_password:
+            return redirect(url_for("lms_plus.feature", feature=feature))
+        data["password"] = generate_password_hash(parent_password)
+    if _staff():
+        assigned_classes = _staff_class_ids()
+        assigned_students = _staff_student_ids()
+        if data.get("class_id") and data["class_id"] not in assigned_classes:
+            return "You can only manage your assigned classes.", 403
+        if data.get("student_id") and data["student_id"] not in assigned_students:
+            return "You can only manage students in your assigned classes.", 403
     _add(collection, data); _audit("create", collection, str(data))
     return redirect(url_for("lms_plus.feature", feature=feature))
 
@@ -286,8 +344,7 @@ def delete_feature_record(feature):
         doc = ref.get()
         row = doc.to_dict() or {} if doc.exists else {}
         can_delete = doc.exists and _in_portfolio(row) and (
-            session.get("admin_logged_in") is True or
-            session.get("staff_logged_in") is True
+            _admin() or _staff_can_manage(row)
         )
         if can_delete:
             ref.delete()
@@ -312,9 +369,8 @@ def delete_all_feature_records(feature):
     if not collection:
         return redirect(url_for("lms_plus.feature", feature=feature))
     docs = _docs(collection)
-    # Staff can manage the records visible in their active portfolio.
-    # _docs() already applies the portfolio boundary, so this also works
-    # for older records that were created before created_by was added.
+    if _staff():
+        docs = [row for row in docs if _staff_can_manage(row)]
     for row in docs:
         get_firestore_db().collection(collection).document(row["id"]).delete()
     _audit("delete_all", collection, str(len(docs)))
@@ -328,7 +384,16 @@ def grade_submission(submission_id):
     doc = ref.get()
     if not doc.exists or not _in_portfolio(doc.to_dict() or {}):
         return "Submission not found", 404
-    ref.update({"marks": request.form.get("marks","0"), "feedback": request.form.get("feedback",""), "status":"Graded", "graded_at":datetime.utcnow().isoformat()})
+    submission = doc.to_dict() or {}
+    if _staff() and submission.get("student_id") not in _staff_student_ids():
+        return "You can only grade submissions from your assigned classes.", 403
+    try:
+        marks = float(request.form.get("marks", "0"))
+        if marks < 0:
+            raise ValueError
+    except (TypeError, ValueError):
+        return "Enter a valid non-negative mark.", 400
+    ref.update({"marks": marks, "feedback": request.form.get("feedback","").strip(), "status":"Graded", "graded_at":datetime.utcnow().isoformat()})
     _audit("grade", submission_id, request.form.get("marks","0"))
     return redirect(url_for("lms_plus.feature", feature="submissions"))
 
@@ -336,8 +401,22 @@ def grade_submission(submission_id):
 def submit_assignment(assignment_id):
     if not _student(): return redirect(url_for("lms.student_login"))
     student_id = session.get("student_user", {}).get("student_id")
+    student = next((row for row in _docs("students") if row.get("id") == student_id), None)
+    assignment_ref = get_firestore_db().collection("assignments").document(assignment_id)
+    assignment_doc = assignment_ref.get()
+    if not student or not assignment_doc.exists or not _in_portfolio(assignment_doc.to_dict() or {}):
+        return "Assignment not found.", 404
+    assignment = assignment_doc.to_dict() or {}
+    if assignment.get("student_id") and assignment.get("student_id") != student_id:
+        return "This assignment is not assigned to your account.", 403
+    if assignment.get("class_id") and assignment.get("class_id") != student.get("class_id"):
+        return "This assignment is not assigned to your class.", 403
+    submission_text = request.form.get("submission_text", "").strip()
+    if not submission_text:
+        return "Submission cannot be empty.", 400
     _add("assignment_submissions", {"assignment_id":assignment_id,"student_id":student_id,
-                                    "submission_text":request.form.get("submission_text","").strip(),
+                                    "class_id":student.get("class_id", ""),
+                                    "submission_text":submission_text,
                                     "status":"Submitted","submitted_at":datetime.utcnow().isoformat()})
     _audit("submit", assignment_id, student_id or "")
     return redirect(url_for("lms_plus.feature", feature="submissions"))
@@ -345,8 +424,19 @@ def submit_assignment(assignment_id):
 @plus_bp.route("/lms-plus/quizzes/<quiz_id>/attempt", methods=["POST"])
 def quiz_attempt(quiz_id):
     if not _student(): return redirect(url_for("lms.student_login"))
+    student_id = session.get("student_user", {}).get("student_id")
+    student = next((row for row in _docs("students") if row.get("id") == student_id), None)
+    quiz_ref = get_firestore_db().collection("lms_quizzes").document(quiz_id)
+    quiz_doc = quiz_ref.get()
+    if not student or not quiz_doc.exists or not _in_portfolio(quiz_doc.to_dict() or {}):
+        return "Quiz not found.", 404
+    quiz = quiz_doc.to_dict() or {}
+    if quiz.get("class_id") and quiz.get("class_id") != student.get("class_id"):
+        return "This quiz is not assigned to your class.", 403
     answers = {k:v for k,v in request.form.items() if k.startswith("q_")}
-    _add("lms_quiz_attempts", {"quiz_id":quiz_id,"student_id":session.get("student_user",{}).get("student_id"),
+    if not answers:
+        return "Submit at least one answer.", 400
+    _add("lms_quiz_attempts", {"quiz_id":quiz_id,"student_id":student_id,
                                "answers":answers,"submitted_at":datetime.utcnow().isoformat()})
     return redirect(url_for("lms_plus.feature", feature="quizzes"))
 
