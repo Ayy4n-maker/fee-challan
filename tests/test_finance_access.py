@@ -1,10 +1,12 @@
 import unittest
+from unittest.mock import patch
 
 from flask import session
 
-from app import app, fee_breakdown, parse_nonnegative_money, safe_money
+from app import app, fee_breakdown, get_user_by_credentials, parse_nonnegative_money, safe_money
 from lms_enterprise import in_portfolio, score_percent
 from backup import _date_match, _fee_parts
+from werkzeug.security import generate_password_hash
 
 
 class FinanceAndAccessTests(unittest.TestCase):
@@ -165,6 +167,103 @@ class FinanceAndAccessTests(unittest.TestCase):
                 headers={"Origin": "http://localhost"},
             )
             self.assertEqual(response.status_code, 403)
+
+    def test_bootstrap_credentials_cannot_override_an_existing_disabled_admin(self):
+        class FakeDoc:
+            id = "disabled-admin"
+            def to_dict(self):
+                return {
+                    "username": "bootstrap-admin",
+                    "role": "admin",
+                    "is_active": False,
+                    "password": generate_password_hash("different-password"),
+                }
+
+        class FakeQuery:
+            def where(self, *args):
+                return self
+            def get(self):
+                return [FakeDoc()]
+
+        class FakeDB:
+            def collection(self, name):
+                return FakeQuery()
+
+        with patch("app.get_firestore_db", return_value=FakeDB()), \
+             patch("app.ADMIN_USERNAME", "bootstrap-admin"), \
+             patch("app.ADMIN_PASSWORD", "bootstrap-secret"):
+            self.assertIsNone(
+                get_user_by_credentials("bootstrap-admin", "bootstrap-secret", "admin")
+            )
+
+    def test_student_session_does_not_store_password_hash(self):
+        class FakeDoc:
+            id = "student-user-1"
+            def to_dict(self):
+                return {
+                    "username": "student1",
+                    "name": "Student One",
+                    "password": generate_password_hash("student-secret"),
+                    "role": "student",
+                    "student_id": "student-record-1",
+                    "portfolio_id": "default_portfolio",
+                    "is_active": True,
+                }
+
+        class FakeQuery:
+            def where(self, *args):
+                return self
+            def get(self):
+                return [FakeDoc()]
+
+        class FakeDB:
+            def collection(self, name):
+                return FakeQuery()
+
+        client = app.test_client()
+        with patch("lms_portal.get_firestore_db", return_value=FakeDB()):
+            response = client.post(
+                "/student-login",
+                data={"username": "student1", "password": "student-secret"},
+                headers={"Origin": "http://localhost"},
+            )
+        self.assertEqual(response.status_code, 302)
+        with client.session_transaction() as session:
+            self.assertNotIn("password", session["student_user"])
+
+    def test_parent_session_does_not_store_password_hash(self):
+        class FakeDoc:
+            id = "parent-user-1"
+            def to_dict(self):
+                return {
+                    "username": "parent1",
+                    "parent_name": "Parent One",
+                    "password": generate_password_hash("parent-secret"),
+                    "student_id": "student-record-1",
+                    "portfolio_id": "default_portfolio",
+                    "is_active": True,
+                }
+
+        class FakeQuery:
+            def where(self, *args):
+                return self
+            def get(self):
+                return [FakeDoc()]
+
+        class FakeDB:
+            def collection(self, name):
+                return FakeQuery()
+
+        client = app.test_client()
+        with patch("lms_plus.get_firestore_db", return_value=FakeDB()):
+            response = client.post(
+                "/parent-login",
+                data={"username": "parent1", "password": "parent-secret"},
+                headers={"Origin": "http://localhost"},
+            )
+        self.assertEqual(response.status_code, 302)
+        with client.session_transaction() as session:
+            self.assertNotIn("password", session["parent_user"])
 
 
 if __name__ == "__main__":
