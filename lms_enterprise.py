@@ -270,7 +270,15 @@ def bulk():
 @enterprise_bp.route("/lms-enterprise/audit")
 def audit_page():
     if not admin(): return redirect(url_for("home"))
-    return render_template("lms_enterprise.html",page="audit",metrics={},rows=docs("lms_audit_logs",True),analytics=[],timeline=[])
+    rows = []
+    for row in docs("lms_audit_logs", True):
+        safe_row = dict(row)
+        for detail_key in ("detail", "details"):
+            detail_value = str(safe_row.get(detail_key, ""))
+            if "password" in detail_value.lower():
+                safe_row[detail_key] = "[sensitive details redacted]"
+        rows.append(safe_row)
+    return render_template("lms_enterprise.html",page="audit",metrics={},rows=rows,analytics=[],timeline=[])
 
 @enterprise_bp.route("/lms-enterprise/permissions")
 def permissions():
