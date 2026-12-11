@@ -506,14 +506,14 @@ def admin():
 
         p = doc.to_dict() or {}
 
-        status = p.get(
-            "status",
-            "UNPAID"
-        )
+        status = str(p.get("status", "UNPAID")).upper()
 
         if status == "PAID":
 
-            total_received += safe_money(p.get("amount_received"))
+            total_received += (
+                safe_money(p.get("amount_received"))
+                or safe_money(p.get("total_payable"))
+            )
 
             total_paid += 1
 
