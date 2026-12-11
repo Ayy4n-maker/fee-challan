@@ -50,7 +50,7 @@
 {% endif %}
 <label>Date<input type="date" name="date"></label>
 {% if collection == 'assignments' %}<label>Due date<input type="date" name="due_date"></label>{% endif %}
-{% if collection in ['attendance','assignments','results'] %}<label>Status<select name="status"><option>Published</option><option>Pending</option><option>Present</option><option>Absent</option><option>Submitted</option><option>Overdue</option></select></label>{% endif %}
+{% if collection == 'attendance' %}<label>Attendance status<select name="status" required><option>Present</option><option>Absent</option><option>Late</option><option>Excused</option></select></label>{% elif collection in ['assignments','results'] %}<label>Status<select name="status"><option>Published</option><option>Pending</option><option>Submitted</option><option>Overdue</option></select></label>{% endif %}
 {% if collection == 'results' %}<label>Marks<input name="marks" type="number" step="any"></label><label>Maximum marks<input name="max_marks" type="number" step="any"></label>{% endif %}
 {% if collection == 'materials' %}<label>Resource URL<input name="file_url" type="url" placeholder="https://..."></label>{% endif %}
 <label style="grid-column:1/-1">Description / Message<textarea name="description" rows="3" placeholder="Add details"></textarea></label>
