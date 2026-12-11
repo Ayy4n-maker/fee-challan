@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, session, g
+from flask import Blueprint, render_template, request, redirect, url_for, session, g, make_response
 from datetime import date
 import math
 from urllib.parse import urlparse
@@ -813,7 +813,7 @@ def lms_accounts():
         classes.append(row)
     classes.sort(key=lambda row: str(row.get("class_name", "")).lower())
 
-    response = __import__("flask").make_response(render_template(
+    response = make_response(render_template(
         "lms_accounts.html",
         users=users,
         classes=classes,
