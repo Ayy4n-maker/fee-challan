@@ -328,7 +328,11 @@ def _simple_student_list(collection, title, description):
             d for d in rows
             if (d.get("student_id") == student_id)
             or (d.get("class_id") and class_id and d.get("class_id") == class_id)
-            or (not d.get("student_id") and not d.get("class_id") and collection == "materials")
+            or (
+                not d.get("student_id")
+                and not d.get("class_id")
+                and collection in ("materials", "assignments")
+            )
         ]
     return render_template("student_section.html", section_title=title, description=description, rows=rows, collection=collection, student=student)
 
