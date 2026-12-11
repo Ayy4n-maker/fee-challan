@@ -150,8 +150,12 @@ def save_feature():
             return "Permission denied",403
         if data.get("class_id") and data["class_id"] not in class_ids():
             return "You can only manage your assigned classes.",403
-        if data.get("student_id") and data["student_id"] not in {r.get("id") for r in students()}:
+        assigned_student_rows = {r.get("id"): r for r in students()}
+        if data.get("student_id") and data["student_id"] not in assigned_student_rows:
             return "You can only manage students in your assigned classes.",403
+        if data.get("student_id") and data.get("class_id"):
+            if assigned_student_rows[data["student_id"]].get("class_id") != data["class_id"]:
+                return "The selected student does not belong to that class.",403
         if f in {"feedback", "goals", "badges"} and not data.get("student_id"):
             return "Select a student from your assigned classes.",400
     save(col,data); audit("create",col,details=f); return redirect(url_for("lms_enterprise.home"))
