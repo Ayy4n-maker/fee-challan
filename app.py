@@ -205,6 +205,7 @@ def get_user_by_credentials(username, password, role):
     db = get_firestore_db()
     uname = username.strip().lower()
 
+    matching_account_exists = False
     try:
 
         docs = db.collection("users").where(
@@ -221,10 +222,11 @@ def get_user_by_credentials(username, password, role):
 
             u = d.to_dict() or {}
 
-            if u.get("is_active") is False:
-                continue
-
             if str(u.get("username") or "").strip().lower() != uname:
+                continue
+            matching_account_exists = True
+
+            if u.get("is_active") is False:
                 continue
 
             stored_password = u.get("password") or ""
@@ -269,7 +271,8 @@ def get_user_by_credentials(username, password, role):
     # ----------------------------------------------------------
 
     if (
-        role == "admin"
+        not matching_account_exists
+        and role == "admin"
         and ADMIN_USERNAME
         and ADMIN_PASSWORD
         and uname == ADMIN_USERNAME.lower()
@@ -288,7 +291,8 @@ def get_user_by_credentials(username, password, role):
     # ----------------------------------------------------------
 
     if (
-        role == "staff"
+        not matching_account_exists
+        and role == "staff"
         and STAFF_USERNAME
         and STAFF_PASSWORD
         and uname == STAFF_USERNAME.lower()
