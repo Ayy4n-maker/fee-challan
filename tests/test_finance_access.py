@@ -38,6 +38,27 @@ class FinanceAndAccessTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.headers["Location"].endswith("/admin-login"))
 
+    def test_cross_origin_post_is_rejected(self):
+        client = app.test_client()
+        response = client.post(
+            "/admin-login",
+            data={"username": "ignored", "password": "ignored"},
+            headers={"Origin": "https://attacker.example"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_lms_plus_logout_clears_every_role(self):
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["staff_logged_in"] = True
+            session["student_logged_in"] = True
+            session["portfolio_id"] = "default_portfolio"
+        response = client.get("/lms-plus/logout")
+        self.assertEqual(response.status_code, 302)
+        with client.session_transaction() as session:
+            self.assertNotIn("staff_logged_in", session)
+            self.assertNotIn("student_logged_in", session)
+
 
 if __name__ == "__main__":
     unittest.main()
