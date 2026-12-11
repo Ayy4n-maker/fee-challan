@@ -51,6 +51,9 @@ def class_ids():
     tid=session.get("teacher_id","")
     cached={r.get("class_id") for r in docs("class_teachers")
             if r.get("teacher_id")==tid and r.get("class_id")}
+    # Retain compatibility with older class.teacher_id assignments.
+    cached.update(r.get("id") for r in docs("classes")
+                  if r.get("teacher_id")==tid and r.get("id"))
     g._enterprise_class_ids=cached
     return cached
 def students():
@@ -123,8 +126,16 @@ def search():
     q=request.args.get("q","").lower().strip(); out=[]
     for col,label,fields in [("students","Student",["student_name","name","roll_no","class_name","class_code"]),("teachers","Faculty",["teacher_name","name","email"]),("classes","Class",["class_name","class_code"]),("subjects","Subject",["name","code"])]:
         if staff() and col=="teachers": continue
-        for r in docs(col):
-            if q and any(q in str(r.get(f,"")).lower() for f in fields): out.append({"type":label,"name":r.get(fields[0],r.get("name","")),"detail":r.get("class_name",r.get("email",r.get("code","")))})
+        source_rows = students() if staff() and col == "students" else docs(col)
+        if staff() and col == "classes":
+            source_rows = [r for r in source_rows if r.get("id") in class_ids()]
+        if staff() and col == "subjects":
+            # Subjects are a shared catalogue; only assigned class records are
+            # searched in class-specific modules.
+            source_rows = source_rows
+        for r in source_rows:
+            if q and any(q in str(r.get(f,"")).lower() for f in fields):
+                out.append({"type":label,"name":r.get(fields[0],r.get("name","")),"detail":r.get("class_name",r.get("email",r.get("code","")))})
     return render_template("lms_enterprise.html",page="search",metrics={},rows=out,analytics=[],timeline=[],query=q)
 
 @enterprise_bp.route("/lms-enterprise/save",methods=["POST"])
@@ -132,7 +143,18 @@ def save_feature():
     if not allowed(): return "Permission denied",403
     f=request.form.get("feature",""); maps={"calendar":("lms_calendar",["title","event_date","event_type","description","audience"]),"rooms":("lms_rooms",["name","capacity","type"]),"substitution":("lms_substitutions",["date","class_id","absent_teacher","substitute_teacher","subject","status"]),"feedback":("lms_feedback",["student_id","class_id","subject","feedback","rating"]),"goals":("lms_goals",["student_id","title","target","due_date","status"]),"badges":("lms_achievements",["student_id","title","description","date"])}
     if f not in maps:return redirect(url_for("lms_enterprise.home"))
-    col,fields=maps[f]; save(col,{k:request.form.get(k,"").strip() for k in fields}); audit("create",col,details=f); return redirect(url_for("lms_enterprise.home"))
+    col,fields=maps[f]
+    data={k:request.form.get(k,"").strip() for k in fields}
+    if staff():
+        if f in {"rooms", "substitution"}:
+            return "Permission denied",403
+        if data.get("class_id") and data["class_id"] not in class_ids():
+            return "You can only manage your assigned classes.",403
+        if data.get("student_id") and data["student_id"] not in {r.get("id") for r in students()}:
+            return "You can only manage students in your assigned classes.",403
+        if f in {"feedback", "goals", "badges"} and not data.get("student_id"):
+            return "Select a student from your assigned classes.",400
+    save(col,data); audit("create",col,details=f); return redirect(url_for("lms_enterprise.home"))
 
 @enterprise_bp.route("/lms-enterprise/import",methods=["POST"])
 def import_csv():
@@ -182,7 +204,7 @@ def permission_save():
 def validation():
     if not allowed(): return redirect(url_for("home"))
     conflicts=[]
-    tt=docs("lms_timetable")
+    tt=records("lms_timetable") if staff() else docs("lms_timetable")
     for i,a in enumerate(tt):
         for b in tt[i+1:]:
             same_time=a.get("day")==b.get("day") and a.get("period")==b.get("period")
