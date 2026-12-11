@@ -216,6 +216,9 @@ def bulk():
     col=request.form.get("collection",""); action=request.form.get("action",""); ids=request.form.getlist("ids")
     if col not in {"students","teachers","classes","subjects","assignments","attendance","results","materials","announcements"}: return "Unsupported",400
     for i in ids:
+        i = str(i or "").strip()
+        if not i:
+            continue
         ref=db().collection(col).document(i); d=ref.get()
         if not d.exists: continue
         row=d.to_dict() or {}
@@ -239,6 +242,8 @@ def permissions():
 def permission_save():
     if not admin(): return "Permission denied",403
     uid=request.form.get("user_id","").strip()
+    if not uid:
+        return "Select a user account.",400
     ref=db().collection("users").document(uid)
     d=ref.get()
     if d.exists:
