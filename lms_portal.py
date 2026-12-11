@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, request, redirect, url_for, session, g
 from datetime import date
+from urllib.parse import urlparse
 from werkzeug.security import generate_password_hash
 from firebase_config import get_firestore_db
 
@@ -161,7 +162,11 @@ def faculty_select_class():
     else:
         session.pop("active_class_id", None)
         session.pop("active_subject", None)
-    return redirect(request.form.get("next") or url_for("lms.faculty_classes"))
+    next_url = request.form.get("next", "").strip()
+    # Only allow a local path; never redirect to an attacker-controlled host.
+    if next_url.startswith("/") and not next_url.startswith("//"):
+        return redirect(next_url)
+    return redirect(url_for("lms.faculty_classes"))
 
 
 @lms_bp.route("/faculty/classes")
@@ -270,10 +275,30 @@ def student_dashboard():
     attendance = _docs("attendance")
     subjects = _docs("subjects")
     student_id = student.get("id")
+    student_class_id = student.get("class_id", "")
     if student_id:
-        assignments = [d for d in assignments if not d.get("student_id") or d.get("student_id") == student_id]
-        results = [d for d in results if not d.get("student_id") or d.get("student_id") == student_id]
-        attendance = [d for d in attendance if not d.get("student_id") or d.get("student_id") == student_id]
+        def visible_to_student(row, allow_global=False):
+            if row.get("student_id"):
+                return row.get("student_id") == student_id
+            if row.get("class_id"):
+                return bool(student_class_id) and row.get("class_id") == student_class_id
+            return allow_global
+
+        # Class-level assignments and shared announcements/materials may be
+        # visible school-wide; attendance and results must be explicitly linked
+        # to this student or their class.
+        assignments = [d for d in assignments if visible_to_student(d, allow_global=True)]
+        results = [d for d in results if visible_to_student(d)]
+        attendance = [d for d in attendance if visible_to_student(d)]
+        announcements = [
+            d for d in announcements
+            if visible_to_student(d, allow_global=True)
+            and str(d.get("audience", "")).strip().lower() in (
+                "", "all", "all students", str(student_id).lower(),
+                str(student.get("class_name", "")).strip().lower(),
+                str(student_class_id).lower()
+            )
+        ]
     attendance_rate = 0
     if attendance:
         present = sum(1 for a in attendance if str(a.get("status","")).upper() in ("PRESENT","P","1","TRUE"))
@@ -285,7 +310,13 @@ def _simple_student_list(collection, title, description):
     student_id = student.get("id")
     rows = _docs(collection)
     if student_id:
-        rows = [d for d in rows if not d.get("student_id") or d.get("student_id") == student_id]
+        class_id = student.get("class_id", "")
+        rows = [
+            d for d in rows
+            if (d.get("student_id") == student_id)
+            or (d.get("class_id") and class_id and d.get("class_id") == class_id)
+            or (not d.get("student_id") and not d.get("class_id") and collection == "materials")
+        ]
     return render_template("student_section.html", section_title=title, description=description, rows=rows, collection=collection, student=student)
 
 @lms_bp.route("/student/assignments")
@@ -340,11 +371,13 @@ def student_account(student_id):
         if not username or not password:
             return render_template("student_account.html", student=student, display_id=display_id, error="Username and password are required.")
         existing = db.collection("users").where("username","==",username).get()
-        for udoc in existing:
-            if udoc.id != student_id and (udoc.to_dict() or {}).get("role") == "student":
-                return render_template("student_account.html", student=student, display_id=display_id, error="That username is already in use.")
-        account = {"username":username,"password":generate_password_hash(password),"role":"student","student_id":student_id,"portfolio_id":student.get("portfolio_id",_portfolio_id()),"school_name":session.get("school_name","Irshad Educational Academy"),"updated_at":date.today().isoformat()}
         users = db.collection("users").where("student_id","==",student_id).get()
+        current_account_id = users[0].id if users else None
+        for udoc in existing:
+            udata = udoc.to_dict() or {}
+            if _in_portfolio(udata) and udoc.id != current_account_id:
+                return render_template("student_account.html", student=student, display_id=display_id, error="That username is already in use.")
+        account = {"username":username,"password":generate_password_hash(password),"role":"student","student_id":student_id,"portfolio_id":student.get("portfolio_id",_portfolio_id()),"school_name":session.get("school_name","Irshad Educational Academy"),"is_active":True,"updated_at":date.today().isoformat()}
         if users: users[0].reference.update(account)
         else: db.collection("users").add(account)
         return redirect(url_for("admin"))
