@@ -26,6 +26,10 @@ def _value(v):
         return "; ".join(f"{k}: {_value(x)}" for k, x in v.items())
     if isinstance(v, (list, tuple)):
         return ", ".join(_value(x) for x in v)
+    if isinstance(v, str) and v.startswith(("=", "+", "-", "@")):
+        # Prevent spreadsheet formula injection from names, descriptions,
+        # addresses, or other user-controlled text exported to Excel.
+        return "'" + v
     return v
 
 
@@ -376,15 +380,44 @@ def _date_text(row):
 
 
 def _date_match(row, month, year):
+    # A fee record belongs to the month printed on its challan. Do not let a
+    # matching month name from another year leak into this monthly report.
+    fee_month = str(row.get("fee_month") or "").strip()
+    if fee_month:
+        for fmt in ("%B %Y", "%b %Y", "%Y-%m", "%m/%Y"):
+            try:
+                parsed = datetime.strptime(fee_month, fmt)
+                return parsed.month == month and parsed.year == year
+            except ValueError:
+                continue
+        expected_full = f"{calendar.month_name[month]} {year}".lower()
+        expected_short = f"{calendar.month_abbr[month]} {year}".lower()
+        return fee_month.lower() in (expected_full, expected_short)
+
     for key in ("payment_date", "paid_at", "date", "expense_date", "created_at", "challan_date", "issue_date"):
         value = row.get(key)
         if not value:
             continue
-        text = str(value)
-        if f"{year}-{month:02d}" in text or f"{month:02d}-{year}" in text:
+        if hasattr(value, "year") and hasattr(value, "month"):
+            if value.year == year and value.month == month:
+                return True
+            continue
+        text = str(value).strip()
+        parsed = None
+        for fmt in (
+            "%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S",
+            "%d-%m-%Y", "%m-%d-%Y", "%d/%m/%Y", "%m/%d/%Y",
+        ):
+            try:
+                parsed = datetime.strptime(text[:19], fmt)
+                break
+            except ValueError:
+                continue
+        if parsed and parsed.year == year and parsed.month == month:
             return True
-    fee_month = str(row.get("fee_month") or "").lower()
-    return calendar.month_name[month].lower() in fee_month or calendar.month_abbr[month].lower() in fee_month
+        if f"{year}-{month:02d}" in text:
+            return True
+    return False
 
 
 def _build(month=None, year=None):
@@ -611,11 +644,18 @@ def backup_page():
 def download_backup():
     if not _admin_ok():
         return redirect(url_for("admin_login"))
-    kind = request.args.get("backup_type", "complete")
-    month = int(request.args.get("month", date.today().month)) if kind == "monthly" else None
-    year = int(request.args.get("year", date.today().year)) if kind == "monthly" else None
-    if kind == "monthly" and (month < 1 or month > 12 or year < 2000 or year > 2100):
+    kind = request.args.get("backup_type", "complete").strip().lower()
+    if kind not in {"complete", "monthly"}:
         return redirect(url_for("backup_page"))
+    month = year = None
+    if kind == "monthly":
+        try:
+            month = int(request.args.get("month", date.today().month))
+            year = int(request.args.get("year", date.today().year))
+        except (TypeError, ValueError):
+            return redirect(url_for("backup_page"))
+        if month < 1 or month > 12 or year < 2000 or year > 2100:
+            return redirect(url_for("backup_page"))
 
     wb = _build(month, year)
     output = BytesIO()
