@@ -15,7 +15,7 @@
 <nav class="iesc-nav"><div class="iesc-nav-label">LMS</div>
 <a href="/lms-plus">🏠 <span>Command Centre</span></a>
 {% if session.get("admin_logged_in") %}<a href="/admin-lms">◀ <span>Admin Portal</span></a>{% elif session.get("staff_logged_in") %}<a href="/staff-lms">◀ <span>Faculty Portal</span></a>{% elif session.get("student_logged_in") %}<a href="/student">◀ <span>Student Portal</span></a>{% endif %}
-{% for label,key,desc in features %}{% if session.get("admin_logged_in") or (session.get("staff_logged_in") and key not in ["portfolios","parents","permissions","audit","fees","command","student-id"]) or (session.get("student_logged_in") and key in ["submissions","analytics","notifications","messages","library","quizzes","achievements","fees","student-id"]) %}<a href="/lms-plus/{{key}}">▣ <span>{{label}}</span></a>{% endif %}{% endfor %}
+{% for label,key,desc in features %}{% if (session.get("admin_logged_in") and key != "portfolios") or (session.get("staff_logged_in") and key not in ["portfolios","parents","permissions","audit","fees","command","student-id"]) or (session.get("student_logged_in") and key in ["submissions","analytics","notifications","messages","library","quizzes","achievements","fees","student-id"]) %}<a href="/lms-plus/{{key}}">▣ <span>{{label}}</span></a>{% endif %}{% endfor %}
 {% if session.get('student_logged_in') %}<a href="/student">🎓 <span>Student Portal</span></a>{% endif %}
 {% if session.get('parent_logged_in') %}<a href="/parent">👨‍👩‍👧 <span>Parent Portal</span></a>{% endif %}
 <a href="/lms-plus/logout">🚪 <span>Logout</span></a></nav></aside>
