@@ -184,9 +184,10 @@ def faculty_classes():
     subjects_by_class = {}
     for allocation_doc in _docs("class_teachers"):
         allocation = allocation_doc.to_dict() or {}
-        if allocation.get("teacher_id") == teacher_id:
+        subject_name = str(allocation.get("subject_name", allocation.get("subject", ""))).strip()
+        if allocation.get("teacher_id") == teacher_id and subject_name.lower() != "class teacher":
             subjects_by_class.setdefault(allocation.get("class_id"), []).append(
-                allocation.get("subject_name", allocation.get("subject", "Subject"))
+                subject_name or "Subject"
             )
 
     for doc in _staff_classes():
@@ -410,6 +411,7 @@ def _staff_allocations():
         d.to_dict() | {"id": d.id}
         for d in _docs("class_teachers")
         if (d.to_dict() or {}).get("teacher_id") == teacher_id
+        and str((d.to_dict() or {}).get("subject_name", (d.to_dict() or {}).get("subject", ""))).strip().lower() != "class teacher"
     ]
 
 
