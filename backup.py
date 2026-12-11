@@ -52,7 +52,7 @@ def _money(row, *names):
                 amount = float(val)
                 if math.isfinite(amount) and amount >= 0:
                     return amount
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             pass
     return 0.0
 
