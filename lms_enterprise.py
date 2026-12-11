@@ -8,6 +8,23 @@ enterprise_bp=Blueprint("lms_enterprise",__name__)
 
 def db(): return get_firestore_db()
 def pid(): return session.get("portfolio_id","default_portfolio")
+def in_portfolio(row):
+    row = row or {}
+    active = pid()
+    if active == "default_portfolio":
+        return row.get("portfolio_id") in (None, "", "default_portfolio")
+    return row.get("portfolio_id") == active
+
+def score_percent(row):
+    try:
+        marks = float(row.get("marks", row.get("score", 0)) or 0)
+        maximum = float(row.get("max_marks", 100) or 100)
+        if not math.isfinite(marks) or not math.isfinite(maximum) or maximum <= 0 or marks < 0 or marks > maximum:
+            return None
+        return (marks / maximum) * 100
+    except (TypeError, ValueError, OverflowError):
+        return None
+
 def admin(): return session.get("admin_logged_in") is True
 def staff(): return session.get("staff_logged_in") is True
 def allowed(): return admin() or staff()
@@ -78,10 +95,15 @@ def records(col):
         return rows
     ids={r["id"] for r in students()}
     cids=class_ids()
+    username = session.get("username")
     filtered=[r for r in rows
               if r.get("class_id") in cids
               or r.get("student_id") in ids
-              or r.get("created_by")==session.get("username")]
+              or (
+                  r.get("created_by") == username
+                  and not r.get("class_id")
+                  and not r.get("student_id")
+              )]
     cache[col]=filtered
     g._enterprise_records_cache=cache
     return filtered
@@ -93,7 +115,7 @@ def home():
     if not allowed(): return redirect(url_for("home"))
     s=students(); a=records("attendance"); r=records("results"); ass=records("assignments")
     present=sum(1 for x in a if str(x.get("status","")).upper() in ("PRESENT","P","1","TRUE","LATE"))
-    marks=[safe_float(x.get("marks")) for x in r if str(x.get("marks","")).strip() and str(x.get("marks","")).replace(".","",1).isdigit()]
+    marks=[value for x in r if (value := score_percent(x)) is not None]
     return render_template("lms_enterprise.html",page="home",metrics={"students":len(s),"classes":len(docs("classes")),"attendance":round(present*100/len(a)) if a else 0,"pending":sum(1 for x in ass if str(x.get("status","")).lower() not in ("submitted","graded","complete")),"average":round(sum(marks)/len(marks),1) if marks else 0},rows=[],analytics=[],timeline=[])
 
 @enterprise_bp.route("/lms-enterprise/analytics")
@@ -101,9 +123,9 @@ def analytics():
     if not allowed(): return redirect(url_for("home"))
     s=students(); a=records("attendance"); r=records("results"); ass=records("assignments"); out=[]
     for st in s:
-        sid=st.get("id",""); aa=[x for x in a if x.get("student_id")==sid]; rr=[x for x in r if x.get("student_id")==sid and str(x.get("marks","")).strip() and str(x.get("marks","")).replace(".","",1).isdigit()]
+        sid=st.get("id",""); aa=[x for x in a if x.get("student_id")==sid]; rr=[value for x in r if x.get("student_id")==sid and (value := score_percent(x)) is not None]
         ap=sum(1 for x in aa if str(x.get("status","")).upper() in ("PRESENT","P","1","TRUE","LATE")); pct=round(ap*100/len(aa),1) if aa else 0
-        avg=round(sum(safe_float(x.get("marks")) for x in rr)/len(rr),1) if rr else 0; pending=sum(1 for x in ass if x.get("student_id")==sid and str(x.get("status","")).lower() not in ("submitted","graded","complete"))
+        avg=round(sum(rr)/len(rr),1) if rr else 0; pending=sum(1 for x in ass if x.get("student_id")==sid and str(x.get("status","")).lower() not in ("submitted","graded","complete"))
         risk="High" if pct<70 or avg<50 else ("Watch" if pct<80 or avg<65 or pending>=3 else "Healthy")
         out.append({"student":st.get("student_name",st.get("name","Student")),"class":st.get("class_name",""),"attendance":pct,"average":avg,"pending":pending,"risk":risk})
     risk_filter=request.args.get("risk","").strip().title()
@@ -197,7 +219,7 @@ def bulk():
         ref=db().collection(col).document(i); d=ref.get()
         if not d.exists: continue
         row=d.to_dict() or {}
-        if row.get("portfolio_id") not in (None,"",pid()): continue
+        if not in_portfolio(row): continue
         if action=="archive": ref.update({"archived":True,"archived_at":datetime.utcnow().isoformat(timespec="seconds")+"Z","archived_by":session.get("username")})
         elif action=="restore": ref.update({"archived":False})
         audit(action,col,i)
@@ -221,7 +243,7 @@ def permission_save():
     d=ref.get()
     if d.exists:
         row=d.to_dict() or {}
-        if row.get("portfolio_id") not in (None,"",pid()):
+        if not in_portfolio(row):
             return "User not found in this portfolio.",404
         new_role=request.form.get("role","staff").strip().lower()
         if new_role not in {"admin","staff","student"}:
