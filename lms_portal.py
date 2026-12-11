@@ -162,10 +162,7 @@ def faculty_select_class():
     else:
         session.pop("active_class_id", None)
         session.pop("active_subject", None)
-    next_url = request.form.get("next", "").strip()
-    # Only allow a local path; never redirect to an attacker-controlled host.
-    if next_url.startswith("/") and not next_url.startswith("//"):
-        return redirect(next_url)
+    # Always return to the faculty class page; never trust a submitted redirect URL.
     return redirect(url_for("lms.faculty_classes"))
 
 
