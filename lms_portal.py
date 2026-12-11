@@ -1,10 +1,10 @@
-from flask import Blueprint, render_template, request, redirect, url_for, session, g, make_response
+from flask import Blueprint, render_template, request, redirect, url_for, session, g, make_response, current_app
 from datetime import date
 import math
 from urllib.parse import urlparse
 from werkzeug.security import generate_password_hash
 from firebase_config import get_firestore_db
-from account_utils import generate_iesc_credentials, generate_iesc_password
+from account_utils import generate_iesc_credentials, generate_iesc_password, encrypt_iesc_password, decrypt_iesc_password
 
 # LMS is deliberately separated from the legacy fee routes so the existing
 # challan/payment workflow remains intact while new learning features grow.
@@ -694,6 +694,7 @@ def lms_accounts():
                 new_password = generate_iesc_password()
                 account_ref.update({
                     "password": generate_password_hash(new_password),
+                    "password_encrypted": encrypt_iesc_password(new_password, current_app.secret_key),
                     "password_updated_at": date.today().isoformat(),
                 })
                 created_credentials = {
@@ -706,6 +707,9 @@ def lms_accounts():
             for doc in _docs("users"):
                 row = doc.to_dict() or {}
                 row["id"] = doc.id
+                row["password_display"] = decrypt_iesc_password(
+                    row.get("password_encrypted"), current_app.secret_key
+                ) or "Unavailable — reset login"
                 users.append(row)
             users.sort(key=lambda row: (str(row.get("role") or ""), str(row.get("name") or row.get("username") or "").lower()))
             classes = []
@@ -731,6 +735,9 @@ def lms_accounts():
     for doc in _docs("users"):
         u = doc.to_dict() or {}
         u["id"] = doc.id
+        u["password_display"] = decrypt_iesc_password(
+            u.get("password_encrypted"), current_app.secret_key
+        ) or "Unavailable — reset login"
         users.append(u)
     users.sort(key=lambda u: (str(u.get("role") or ""), str(u.get("name") or u.get("username") or "").lower()))
 
