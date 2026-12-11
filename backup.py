@@ -1,13 +1,15 @@
 from io import BytesIO
 from datetime import date, datetime
 import calendar
+import math
+import os
 
 from flask import render_template, request, redirect, url_for, session, send_file
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-from app import app, get_portfolio_docs
+from app import app, fee_breakdown, get_portfolio_docs
 
 
 def _admin_ok():
@@ -26,6 +28,10 @@ def _value(v):
         return "; ".join(f"{k}: {_value(x)}" for k, x in v.items())
     if isinstance(v, (list, tuple)):
         return ", ".join(_value(x) for x in v)
+    if isinstance(v, str) and v.startswith(("=", "+", "-", "@")):
+        # Prevent spreadsheet formula injection from names, descriptions,
+        # addresses, or other user-controlled text exported to Excel.
+        return "'" + v
     return v
 
 
@@ -43,10 +49,27 @@ def _money(row, *names):
         try:
             val = row.get(name)
             if val is not None and val != "":
-                return float(val)
-        except (TypeError, ValueError):
+                amount = float(val)
+                if math.isfinite(amount) and amount >= 0:
+                    return amount
+        except (TypeError, ValueError, OverflowError):
             pass
     return 0.0
+
+
+def _fee_parts(row):
+    """Normalize legacy and current challan fee fields for reports."""
+    normalized_other, annual, stationery = fee_breakdown(row)
+    explicit_admission = _money(row, "admission_fee", "additional_fee")
+    if explicit_admission:
+        admission = explicit_admission
+        other = _money(row, "other_charges", "other_fee")
+    else:
+        # The current challan form stores Admission / Additional Fee in
+        # other_fee; old bulk challans also embedded annual/stationery here.
+        admission = normalized_other
+        other = _money(row, "other_charges")
+    return admission, annual, stationery, other
 
 
 def _student_rows():
@@ -57,7 +80,7 @@ def _student_rows():
         serial = row.get("serial_id")
         try:
             display_id = "%03d" % int(serial) if serial is not None else "%03d" % index
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             display_id = str(row.get("display_id") or row.get("id") or index)
 
         student = {
@@ -106,6 +129,11 @@ def _fee_payment_rows(records):
     result = []
     for index, row in enumerate(records, start=1):
         student_id = row.get("student_display_id") or row.get("student_id") or ""
+        admission_fee, annual_fee, stationery_fee, other_fee = _fee_parts(row)
+        status = str(row.get("status", "UNPAID")).upper()
+        amount_received = _money(row, "amount_received", "amount_paid")
+        if status == "PAID" and not amount_received:
+            amount_received = _money(row, "total_payable", "total_amount")
         payment = {
             "student_display_id": student_id,
             "student_name": row.get("student_name", ""),
@@ -113,15 +141,15 @@ def _fee_payment_rows(records):
             "class_name": row.get("class_name") or row.get("class", ""),
             "fee_month": row.get("fee_month", ""),
             "monthly_fee": _money(row, "monthly_fee", "tuition_fee", "fee_amount"),
-            "admission_fee": _money(row, "admission_fee", "additional_fee"),
-            "annual_fee": _money(row, "annual_fee", "annual_charges"),
-            "stationery_fee": _money(row, "stationery_fee", "exam_fee", "stationery_exam_fee"),
+            "admission_fee": admission_fee,
+            "annual_fee": annual_fee,
+            "stationery_fee": stationery_fee,
             "late_fee": _money(row, "late_fee", "late_charges"),
-            "other_fee": _money(row, "other_fee", "other_charges"),
+            "other_fee": other_fee,
             "discount": _money(row, "discount"),
             "total_payable": _money(row, "total_payable", "total_amount"),
-            "amount_received": _money(row, "amount_received", "amount_paid"),
-            "status": str(row.get("status", "UNPAID")).upper(),
+            "amount_received": amount_received,
+            "status": status,
             "due_date": row.get("due_date", ""),
             "payment_date": row.get("payment_date", ""),
         }
@@ -376,15 +404,44 @@ def _date_text(row):
 
 
 def _date_match(row, month, year):
+    # A fee record belongs to the month printed on its challan. Do not let a
+    # matching month name from another year leak into this monthly report.
+    fee_month = str(row.get("fee_month") or "").strip()
+    if fee_month:
+        for fmt in ("%B %Y", "%b %Y", "%Y-%m", "%m/%Y"):
+            try:
+                parsed = datetime.strptime(fee_month, fmt)
+                return parsed.month == month and parsed.year == year
+            except ValueError:
+                continue
+        expected_full = f"{calendar.month_name[month]} {year}".lower()
+        expected_short = f"{calendar.month_abbr[month]} {year}".lower()
+        return fee_month.lower() in (expected_full, expected_short)
+
     for key in ("payment_date", "paid_at", "date", "expense_date", "created_at", "challan_date", "issue_date"):
         value = row.get(key)
         if not value:
             continue
-        text = str(value)
-        if f"{year}-{month:02d}" in text or f"{month:02d}-{year}" in text:
+        if hasattr(value, "year") and hasattr(value, "month"):
+            if value.year == year and value.month == month:
+                return True
+            continue
+        text = str(value).strip()
+        parsed = None
+        for fmt in (
+            "%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S",
+            "%d-%m-%Y", "%m-%d-%Y", "%d/%m/%Y", "%m/%d/%Y",
+        ):
+            try:
+                parsed = datetime.strptime(text[:19], fmt)
+                break
+            except ValueError:
+                continue
+        if parsed and parsed.year == year and parsed.month == month:
             return True
-    fee_month = str(row.get("fee_month") or "").lower()
-    return calendar.month_name[month].lower() in fee_month or calendar.month_abbr[month].lower() in fee_month
+        if f"{year}-{month:02d}" in text:
+            return True
+    return False
 
 
 def _build(month=None, year=None):
@@ -405,13 +462,18 @@ def _build(month=None, year=None):
 
     paid_payments = [p for p in report_payments if str(p.get("status", "")).upper() == "PAID"]
 
-    revenue = sum(_money(p, "amount_received", "amount_paid", "total_payable", "total_amount") for p in paid_payments)
+    revenue = sum(
+        _money(p, "amount_received", "amount_paid")
+        or _money(p, "total_payable", "total_amount")
+        for p in paid_payments
+    )
     tuition = sum(_money(p, "monthly_fee", "tuition_fee", "fee_amount") for p in paid_payments)
     late = sum(_money(p, "late_fee", "late_charges") for p in paid_payments)
-    annual = sum(_money(p, "annual_fee", "annual_charges") for p in paid_payments)
-    stationery = sum(_money(p, "stationery_fee", "exam_fee", "stationery_exam_fee") for p in paid_payments)
-    admission = sum(_money(p, "admission_fee", "additional_fee") for p in paid_payments)
-    other = sum(_money(p, "other_fee", "other_charges") for p in paid_payments)
+    fee_parts = [_fee_parts(p) for p in paid_payments]
+    admission = sum(parts[0] for parts in fee_parts)
+    annual = sum(parts[1] for parts in fee_parts)
+    stationery = sum(parts[2] for parts in fee_parts)
+    other = sum(parts[3] for parts in fee_parts)
     discount = sum(_money(p, "discount") for p in paid_payments)
     expenses_total = sum(_money(e, "amount", "expense_amount") for e in report_expenses)
     salaries = sum(_money(t, "salary") for t in teachers)
@@ -611,11 +673,18 @@ def backup_page():
 def download_backup():
     if not _admin_ok():
         return redirect(url_for("admin_login"))
-    kind = request.args.get("backup_type", "complete")
-    month = int(request.args.get("month", date.today().month)) if kind == "monthly" else None
-    year = int(request.args.get("year", date.today().year)) if kind == "monthly" else None
-    if kind == "monthly" and (month < 1 or month > 12 or year < 2000 or year > 2100):
+    kind = request.args.get("backup_type", "complete").strip().lower()
+    if kind not in {"complete", "monthly"}:
         return redirect(url_for("backup_page"))
+    month = year = None
+    if kind == "monthly":
+        try:
+            month = int(request.args.get("month", date.today().month))
+            year = int(request.args.get("year", date.today().year))
+        except (TypeError, ValueError):
+            return redirect(url_for("backup_page"))
+        if month < 1 or month > 12 or year < 2000 or year > 2100:
+            return redirect(url_for("backup_page"))
 
     wb = _build(month, year)
     output = BytesIO()
@@ -657,4 +726,4 @@ def _add_backup_button(response):
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1")

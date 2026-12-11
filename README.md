@@ -1,4 +1,4 @@
-# IESC Fee Management & Challan System
+# IESC LMS & Fee Management Portal
 
 A Flask web application integrated with **Firebase Firestore** for managing student records, generating fee challans, tracking fee payments (Paid, Unpaid, Overdue), and ready for deployment on **Vercel**.
 
@@ -8,7 +8,7 @@ A Flask web application integrated with **Firebase Firestore** for managing stud
 
 - **Role-Based Portals**:
   - **Admin Dashboard**: Analytics on total students, total revenue received, paid/unpaid payment breakdown, and late fees collected.
-  - **Staff Portal**: Full student management and challan generation tools.
+  - **Faculty Portal**: Class-scoped teaching tools for attendance, assignments, results and study materials.
 - **Student Management**: Add, update, view, and remove student profiles.
 - **Challan Generation**:
   - Individual or bulk challan generation.
@@ -55,8 +55,8 @@ Fee-challan-system/
 ### 2. Installation
 Clone the repository and install dependencies:
 ```bash
-git clone https://github.com/Ayy4n-maker/Fee-challan-system.git
-cd Fee-challan-system
+git clone https://github.com/Ayy4n-maker/fee-challan.git
+cd fee-challan
 pip install -r requirements.txt
 ```
 
@@ -80,14 +80,16 @@ Open `http://127.0.0.1:5000` in your web browser.
 2. Go to [Vercel](https://vercel.com/) and import your `Fee-challan-system` repository.
 3. In Vercel **Environment Variables**, add:
    - `FIREBASE_CREDENTIALS_JSON`: Copy and paste the entire raw JSON text content of your `serviceAccountKey.json`.
-   - `SECRET_KEY`: (Optional) Custom Flask secret key.
+   - `SECRET_KEY`: **Required for production**. Use a long, random, private value; never commit it to GitHub.
    - `ADMIN_USERNAME` & `ADMIN_PASSWORD`: (Optional) Credentials for admin login.
    - `STAFF_USERNAME` & `STAFF_PASSWORD`: (Optional) Credentials for staff login.
 4. Click **Deploy**.
 
 ---
 
-## 🔐 Credentials (Default Local Development)
+## 🔐 Account Security
 
-- **Admin Login**: `admin` / `admin123`
-- **Staff Login**: `staff` / `staff123`
+- Create individual Admin, Faculty and Student accounts through the protected account-management workflow.
+- Set unique `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `STAFF_USERNAME` and `STAFF_PASSWORD` environment variables when using the legacy bootstrap login.
+- Never use sample/default credentials on a public deployment. Use long, unique passwords and keep all credentials in Vercel Environment Variables or your local shell environment. A `.env` file is ignored by Git but is not loaded automatically by `python app.py`.
+- Never upload Firebase service-account JSON files, private keys, `.env` files or database exports to GitHub.

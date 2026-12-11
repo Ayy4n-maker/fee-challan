@@ -1,7 +1,10 @@
-from flask import Blueprint, render_template, request, redirect, url_for, session, g
+from flask import Blueprint, render_template, request, redirect, url_for, session, g, make_response, current_app
 from datetime import date
+import math
+from urllib.parse import urlparse
 from werkzeug.security import generate_password_hash
 from firebase_config import get_firestore_db
+from account_utils import generate_iesc_credentials, generate_iesc_password, encrypt_iesc_password, decrypt_iesc_password
 
 # LMS is deliberately separated from the legacy fee routes so the existing
 # challan/payment workflow remains intact while new learning features grow.
@@ -95,7 +98,7 @@ def _student_record():
             serial = d.get("serial_id")
             try:
                 d["display_id"] = "%03d" % int(serial)
-            except (ValueError,TypeError):
+            except (ValueError,TypeError,OverflowError):
                 d["display_id"] = str(serial or doc.id[:8]).upper()
             return d
     return None
@@ -161,7 +164,8 @@ def faculty_select_class():
     else:
         session.pop("active_class_id", None)
         session.pop("active_subject", None)
-    return redirect(request.form.get("next") or url_for("lms.faculty_classes"))
+    # Always return to the faculty class page; never trust a submitted redirect URL.
+    return redirect(url_for("lms.faculty_classes"))
 
 
 @lms_bp.route("/faculty/classes")
@@ -181,9 +185,10 @@ def faculty_classes():
     subjects_by_class = {}
     for allocation_doc in _docs("class_teachers"):
         allocation = allocation_doc.to_dict() or {}
-        if allocation.get("teacher_id") == teacher_id:
+        subject_name = str(allocation.get("subject_name", allocation.get("subject", ""))).strip()
+        if allocation.get("teacher_id") == teacher_id and subject_name.lower() != "class teacher":
             subjects_by_class.setdefault(allocation.get("class_id"), []).append(
-                allocation.get("subject_name", allocation.get("subject", "Subject"))
+                subject_name or "Subject"
             )
 
     for doc in _staff_classes():
@@ -225,15 +230,21 @@ def student_login():
     if request.method == "POST":
         username = request.form.get("username","").strip().lower()
         password = request.form.get("password","")
+        if not username or not password or len(username) > 150 or len(password) > 128:
+            return render_template("student_login.html", error="Invalid Student ID/username or password.")
         db = get_firestore_db()
         try:
             # Username lookup avoids downloading every student account at login.
             users = db.collection("users").where("username","==",username).get()
+            if not users:
+                # Support legacy accounts whose usernames were stored with
+                # uppercase characters before username normalization.
+                users = db.collection("users").where("role","==","student").get()
             for doc in users:
                 u = doc.to_dict() or {}
-                if u.get("role") != "student" or not _in_portfolio(u):
+                if u.get("role") != "student" or u.get("is_active") is False:
                     continue
-                if u.get("username","").strip().lower() == username:
+                if str(u.get("username") or "").strip().lower() == username:
                     stored = u.get("password","")
                     from werkzeug.security import check_password_hash
                     ok = False
@@ -245,8 +256,18 @@ def student_login():
                     if ok:
                         u["id"] = doc.id
                         session.clear()
+                        session.permanent = True
                         session["student_logged_in"] = True
-                        session["student_user"] = u
+                        session["student_user"] = {
+                            "id": doc.id,
+                            "student_id": u.get("student_id", ""),
+                            "username": u.get("username", username),
+                            "name": u.get("name", u.get("username", username)),
+                            "portfolio_id": u.get("portfolio_id", "default_portfolio"),
+                            "school_name": u.get("school_name", "Irshad Educational Academy"),
+                        }
+                        session["display_name"] = u.get("name", u.get("username", username))
+                        session["username"] = u.get("username", username)
                         session["portfolio_id"] = u.get("portfolio_id","default_portfolio")
                         session["school_name"] = u.get("school_name","Irshad Educational Academy")
                         return redirect(url_for("lms.student_dashboard"))
@@ -270,13 +291,33 @@ def student_dashboard():
     attendance = _docs("attendance")
     subjects = _docs("subjects")
     student_id = student.get("id")
+    student_class_id = student.get("class_id", "")
     if student_id:
-        assignments = [d for d in assignments if not d.get("student_id") or d.get("student_id") == student_id]
-        results = [d for d in results if not d.get("student_id") or d.get("student_id") == student_id]
-        attendance = [d for d in attendance if not d.get("student_id") or d.get("student_id") == student_id]
+        def visible_to_student(row, allow_global=False):
+            if row.get("student_id"):
+                return row.get("student_id") == student_id
+            if row.get("class_id"):
+                return bool(student_class_id) and row.get("class_id") == student_class_id
+            return allow_global
+
+        # Class-level assignments and shared announcements/materials may be
+        # visible school-wide; attendance and results must be explicitly linked
+        # to this student or their class.
+        assignments = [d for d in assignments if visible_to_student(d, allow_global=True)]
+        results = [d for d in results if visible_to_student(d)]
+        attendance = [d for d in attendance if visible_to_student(d)]
+        announcements = [
+            d for d in announcements
+            if visible_to_student(d, allow_global=True)
+            and str(d.get("audience", "")).strip().lower() in (
+                "", "all", "all students", str(student_id).lower(),
+                str(student.get("class_name", "")).strip().lower(),
+                str(student_class_id).lower()
+            )
+        ]
     attendance_rate = 0
     if attendance:
-        present = sum(1 for a in attendance if str(a.get("status","")).upper() in ("PRESENT","P","1","TRUE"))
+        present = sum(1 for a in attendance if str(a.get("status","")).upper() in ("PRESENT","P","1","TRUE","LATE"))
         attendance_rate = round((present / len(attendance)) * 100)
     return render_template("student.html", student=student, current_school_name=session.get("school_name","Irshad Educational Academy"), subjects_count=len(subjects), assignment_count=len(assignments), result_count=len(results), attendance_rate=attendance_rate, announcements=announcements)
 
@@ -285,7 +326,17 @@ def _simple_student_list(collection, title, description):
     student_id = student.get("id")
     rows = _docs(collection)
     if student_id:
-        rows = [d for d in rows if not d.get("student_id") or d.get("student_id") == student_id]
+        class_id = student.get("class_id", "")
+        rows = [
+            d for d in rows
+            if (d.get("student_id") == student_id)
+            or (d.get("class_id") and class_id and d.get("class_id") == class_id)
+            or (
+                not d.get("student_id")
+                and not d.get("class_id")
+                and collection in ("materials", "assignments")
+            )
+        ]
     return render_template("student_section.html", section_title=title, description=description, rows=rows, collection=collection, student=student)
 
 @lms_bp.route("/student/assignments")
@@ -314,7 +365,18 @@ def student_fees():
     student = _student_record() or {}
     rows = _docs("fee_payments")
     if student.get("id"):
-        rows = [d for d in rows if d.get("student_id") == student.get("id") or str(d.get("student_display_id","")).zfill(3) == str(student.get("display_id","")).zfill(3)]
+        student_display_id = str(student.get("display_id") or "").strip()
+        rows = [
+            d for d in rows
+            if d.get("student_id") == student.get("id")
+            or (
+                not d.get("student_id")
+                and bool(student_display_id)
+                and bool(str(d.get("student_display_id") or "").strip())
+                and str(d.get("student_display_id")).strip().zfill(3)
+                == student_display_id.zfill(3)
+            )
+        ]
     return render_template("student_section.html", section_title="Fee Status", description="Your existing IESC fee records are now available inside the LMS.", rows=rows, collection="fee_payments", student=student)
 
 @lms_bp.route("/student/profile")
@@ -322,36 +384,16 @@ def student_fees():
 def student_profile():
     return render_template("student_section.html", section_title="My Profile", description="Your student information.", rows=[_student_record() or {}], collection="profile", student=_student_record() or {})
 
-@lms_bp.route("/admin/student-account/<student_id>", methods=["GET","POST"])
+@lms_bp.route("/admin/student-account/<student_id>", methods=["GET", "POST"])
 def student_account(student_id):
+    """Retire the old manual username/password form.
+
+    New student logins are generated together with the student record. Existing
+    credentials can be reset from the Admin Manage Accounts page.
+    """
     if session.get("admin_logged_in") is not True:
         return redirect(url_for("admin_login"))
-    db = get_firestore_db()
-    ref = db.collection("students").document(student_id)
-    doc = ref.get()
-    if not doc.exists or not _in_portfolio(doc.to_dict() or {}):
-        return "Student not found",404
-    student = doc.to_dict() or {}
-    serial = student.get("serial_id")
-    display_id = "%03d" % int(serial) if str(serial).isdigit() else student_id[:8].upper()
-    if request.method == "POST":
-        username = request.form.get("username","").strip()
-        password = request.form.get("password","").strip()
-        if not username or not password:
-            return render_template("student_account.html", student=student, display_id=display_id, error="Username and password are required.")
-        existing = db.collection("users").where("username","==",username).get()
-        for udoc in existing:
-            if udoc.id != student_id and (udoc.to_dict() or {}).get("role") == "student":
-                return render_template("student_account.html", student=student, display_id=display_id, error="That username is already in use.")
-        account = {"username":username,"password":generate_password_hash(password),"role":"student","student_id":student_id,"portfolio_id":student.get("portfolio_id",_portfolio_id()),"school_name":session.get("school_name","Irshad Educational Academy"),"updated_at":date.today().isoformat()}
-        users = db.collection("users").where("student_id","==",student_id).get()
-        if users: users[0].reference.update(account)
-        else: db.collection("users").add(account)
-        return redirect(url_for("admin"))
-    existing = db.collection("users").where("student_id","==",student_id).get()
-    current_username = (existing[0].to_dict() or {}).get("username","") if existing else ""
-    return render_template("student_account.html", student=student, display_id=display_id, current_username=current_username)
-
+    return redirect(url_for("lms.lms_accounts"))
 
 # ----------------------------------------------------------
 # Academic workspace: create and review LMS records.
@@ -373,6 +415,7 @@ def _staff_allocations():
         d.to_dict() | {"id": d.id}
         for d in _docs("class_teachers")
         if (d.to_dict() or {}).get("teacher_id") == teacher_id
+        and str((d.to_dict() or {}).get("subject_name", (d.to_dict() or {}).get("subject", ""))).strip().lower() != "class teacher"
     ]
 
 
@@ -461,8 +504,66 @@ def lms_manage(collection):
         selected_class_id = request.form.get("class_id", "").strip()
         selected_subject = request.form.get("subject", "").strip()
         selected_student_id = request.form.get("student_id", "").strip()
+        file_url = request.form.get("file_url", "").strip()
+        status_value = request.form.get("status", "Published").strip()
+        record_date = request.form.get("date", "").strip() or date.today().isoformat()
+        due_date_value = request.form.get("due_date", "").strip()
+        try:
+            parsed_record_date = date.fromisoformat(record_date)
+            record_date = parsed_record_date.isoformat()
+            if due_date_value:
+                parsed_due_date = date.fromisoformat(due_date_value)
+                due_date_value = parsed_due_date.isoformat()
+                if parsed_due_date < parsed_record_date:
+                    error = "Due date cannot be earlier than the record date."
+        except (ValueError, TypeError):
+            error = "Enter valid record and due dates."
+        if collection == "attendance" and status_value.upper() not in {"PRESENT", "ABSENT", "LATE", "EXCUSED"}:
+            error = "Choose Present, Absent, Late or Excused for attendance."
+        marks_value = None
+        max_marks_value = None
+        if collection == "results":
+            raw_marks = request.form.get("marks", "").strip()
+            raw_max_marks = request.form.get("max_marks", "").strip()
+            try:
+                marks_value = float(raw_marks)
+                max_marks_value = float(raw_max_marks)
+                if (
+                    not math.isfinite(marks_value)
+                    or not math.isfinite(max_marks_value)
+                    or marks_value < 0
+                    or max_marks_value <= 0
+                    or marks_value > max_marks_value
+                ):
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                error = "Enter valid marks between zero and the maximum marks."
 
-        if is_staff and collection in ("assignments", "attendance", "results"):
+        if file_url:
+            try:
+                parsed_file_url = urlparse(file_url)
+                if parsed_file_url.scheme not in ("http", "https") or not parsed_file_url.netloc:
+                    error = "Resource links must be valid http:// or https:// URLs."
+            except ValueError:
+                error = "Resource links must be valid http:// or https:// URLs."
+
+        if is_staff and collection in ("materials", "announcements") and not selected_class_id and not error:
+            error = "Choose one of your assigned classes for this record."
+        if is_staff and selected_class_id and selected_class_id not in _staff_class_ids():
+            error = "You can only create records for your assigned classes."
+
+        if not is_staff and not error and selected_class_id:
+            selected_class_doc = db.collection("classes").document(selected_class_id).get()
+            if not selected_class_doc.exists or not _in_portfolio(selected_class_doc.to_dict() or {}):
+                error = "Select a valid class."
+        if not is_staff and not error and selected_student_id:
+            selected_student_doc = db.collection("students").document(selected_student_id).get()
+            if not selected_student_doc.exists or not _in_portfolio(selected_student_doc.to_dict() or {}):
+                error = "Select a valid student."
+            elif selected_class_id and (selected_student_doc.to_dict() or {}).get("class_id") != selected_class_id:
+                error = "The selected student does not belong to that class."
+
+        if is_staff and not error and collection in ("assignments", "attendance", "results"):
             active_class_id = selected_class_id or session.get("active_class_id", "")
             if active_class_id in _staff_class_ids():
                 selected_class_id = active_class_id
@@ -476,7 +577,9 @@ def lms_manage(collection):
             else:
                 error = "Choose one of your assigned classes."
 
-        if not title:
+        if error:
+            pass
+        elif not title:
             error = "Please enter a title or record name."
         elif is_staff and collection in ("assignments", "attendance", "results") and selected_class_id not in _staff_class_ids():
             error = "Choose one of your assigned classes."
@@ -489,17 +592,17 @@ def lms_manage(collection):
         else:
             record = {
                 "title": title,
-                "subject": request.form.get("subject", "").strip(),
+                "subject": selected_subject,
                 "student_id": selected_student_id,
                 "class_id": selected_class_id,
                 "class_name": request.form.get("class_name", "").strip(),
                 "description": request.form.get("description", "").strip(),
-                "date": request.form.get("date", "").strip() or date.today().isoformat(),
-                "due_date": request.form.get("due_date", "").strip(),
-                "status": request.form.get("status", "Published").strip(),
-                "marks": request.form.get("marks", "").strip(),
-                "max_marks": request.form.get("max_marks", "").strip(),
-                "file_url": request.form.get("file_url", "").strip(),
+                "date": record_date,
+                "due_date": due_date_value,
+                "status": status_value,
+                "marks": marks_value if collection == "results" else request.form.get("marks", "").strip(),
+                "max_marks": max_marks_value if collection == "results" else request.form.get("max_marks", "").strip(),
+                "file_url": file_url,
                 "message": request.form.get("message", "").strip(),
                 "portfolio_id": _portfolio_id(),
                 "created_by": session.get("username", role),
@@ -555,6 +658,7 @@ def lms_accounts():
 
     db = get_firestore_db()
     error = None
+    created_credentials = None
     if request.method == "POST":
         action = request.form.get("action", "create")
 
@@ -564,7 +668,7 @@ def lms_accounts():
                 ref = db.collection("users").document(account_id)
                 doc = ref.get()
                 row = (doc.to_dict() or {}) if doc.exists else {}
-                if doc.exists and _in_portfolio(row):
+                if doc.exists and _in_portfolio(row) and row.get("role") in {"staff", "student"}:
                     ref.delete()
             return redirect(url_for("lms.lms_accounts"))
 
@@ -572,81 +676,70 @@ def lms_accounts():
             current_username = str(session.get("username", "")).strip().lower()
             for doc in _docs("users"):
                 row = doc.to_dict() or {}
-                if str(row.get("username", "")).strip().lower() != current_username:
+                if (
+                    row.get("role") in {"staff", "student"}
+                    and str(row.get("username", "")).strip().lower() != current_username
+                ):
                     doc.reference.delete()
             return redirect(url_for("lms.lms_accounts"))
 
-        role = request.form.get("role", "").strip().lower()
-        name = request.form.get("full_name", "").strip()
-        username = request.form.get("username", "").strip().lower()
-        password = request.form.get("password", "")
-        email = request.form.get("email", "").strip().lower()
-        class_name = request.form.get("class_name", "").strip()
-        class_id = request.form.get("class_id", "").strip()
-        if role not in ("admin", "staff", "student"):
-            error = "Choose a valid account type."
-        elif not name or not username or not password:
-            error = "Name, username/email and password are required."
-        else:
-            matches = db.collection("users").where("username", "==", username).get()
-            if any(_in_portfolio(d.to_dict() or {}) for d in matches):
-                error = "That username/email is already in use."
+        if action == "reset_password":
+            account_id = request.form.get("account_id", "").strip()
+            account_ref = db.collection("users").document(account_id)
+            account_doc = account_ref.get() if account_id else None
+            account_data = (account_doc.to_dict() or {}) if account_doc and account_doc.exists else {}
+            if not account_doc or not account_doc.exists or not _in_portfolio(account_data) or account_data.get("role") not in {"staff", "student"}:
+                error = "Account not found or not eligible for password reset."
             else:
-                account = {
-                    "username": username,
-                    "password": generate_password_hash(password),
-                    "role": role,
-                    "name": name,
-                    "email": email,
-                    "portfolio_id": _portfolio_id(),
-                    "school_name": session.get("school_name", "Irshad Educational Academy"),
-                    "is_active": True,
-                    "created_by": session.get("username", "admin"),
-                    "created_at": date.today().isoformat(),
+                new_password = generate_iesc_password()
+                account_ref.update({
+                    "password": generate_password_hash(new_password),
+                    "password_encrypted": encrypt_iesc_password(new_password, current_app.secret_key),
+                    "password_updated_at": date.today().isoformat(),
+                })
+                created_credentials = {
+                    "username": account_data.get("username", ""),
+                    "password": new_password,
+                    "role": account_data.get("role", ""),
                 }
-                if role == "student":
-                    selected_class = None
-                    if class_id:
-                        class_doc = db.collection("classes").document(class_id).get()
-                        if not class_doc.exists or not _in_portfolio(class_doc.to_dict() or {}):
-                            error = "Select a valid class."
-                        else:
-                            selected_class = class_doc.to_dict() or {}
-                    if error:
-                        pass
-                    else:
-                        student_ref = db.collection("students").document()
-                        student_ref.set({
-                            "student_name": name,
-                            "name": name,
-                            "email": email,
-                            "class_name": (selected_class or {}).get("class_name", class_name),
-                            "class_code": (selected_class or {}).get("class_code", ""),
-                            "class_id": class_id,
-                            "portfolio_id": _portfolio_id(),
-                            "created_at": date.today().isoformat(),
-                        })
-                        account["student_id"] = student_ref.id
-                elif role == "staff":
-                    teacher_ref = db.collection("teachers").document()
-                    teacher_ref.set({
-                        "teacher_name": name,
-                        "name": name,
-                        "email": email,
-                        "portfolio_id": _portfolio_id(),
-                        "created_at": date.today().isoformat(),
-                    })
-                    account["teacher_id"] = teacher_ref.id
-                if not error:
-                    db.collection("users").add(account)
-                    return redirect(url_for("lms.lms_accounts", created="1"))
+
+            users = []
+            for doc in _docs("users"):
+                row = doc.to_dict() or {}
+                row["id"] = doc.id
+                row["password_display"] = decrypt_iesc_password(
+                    row.get("password_encrypted"), current_app.secret_key
+                ) or "Unavailable — reset login"
+                users.append(row)
+            users.sort(key=lambda row: (str(row.get("role") or ""), str(row.get("name") or row.get("username") or "").lower()))
+            classes = []
+            for doc in _docs("classes"):
+                row = doc.to_dict() or {}
+                row["id"] = doc.id
+                classes.append(row)
+            classes.sort(key=lambda row: str(row.get("class_name", "")).lower())
+            response = make_response(render_template(
+                "lms_accounts.html",
+                users=users,
+                classes=classes,
+                error=error,
+                created=False,
+                created_credentials=created_credentials,
+            ))
+            response.headers["Cache-Control"] = "no-store, private"
+            return response
+
+        error = "Create new student and teacher records from their respective roster pages."
 
     users = []
     for doc in _docs("users"):
         u = doc.to_dict() or {}
         u["id"] = doc.id
+        u["password_display"] = decrypt_iesc_password(
+            u.get("password_encrypted"), current_app.secret_key
+        ) or "Unavailable — reset login"
         users.append(u)
-    users.sort(key=lambda u: (u.get("role", ""), u.get("name", u.get("username", "")).lower()))
+    users.sort(key=lambda u: (str(u.get("role") or ""), str(u.get("name") or u.get("username") or "").lower()))
 
     classes = []
     for doc in _docs("classes"):
@@ -655,13 +748,16 @@ def lms_accounts():
         classes.append(row)
     classes.sort(key=lambda row: str(row.get("class_name", "")).lower())
 
-    return render_template(
+    response = make_response(render_template(
         "lms_accounts.html",
         users=users,
         classes=classes,
         error=error,
-        created=request.args.get("created") == "1"
-    )
+        created=request.args.get("created") == "1",
+        created_credentials=created_credentials
+    ))
+    response.headers["Cache-Control"] = "no-store, private"
+    return response
 
 
 
@@ -719,10 +815,22 @@ def lms_classes():
                         teacher_name = teacher_data.get("teacher_name", teacher_data.get("name", "Teacher"))
                 if not error:
                     class_ref.update({"teacher_id": teacher_id, "teacher_name": teacher_name})
+                    # Keep the legacy class-teacher field synchronized with
+                    # exactly one matching allocation, without touching subject
+                    # teacher assignments for the same class.
+                    class_teacher_allocations = db.collection("class_teachers").where("class_id", "==", class_id).get()
+                    for allocation in class_teacher_allocations:
+                        allocation_data = allocation.to_dict() or {}
+                        if (
+                            _in_portfolio(allocation_data)
+                            and str(allocation_data.get("subject_name", allocation_data.get("subject", ""))).strip().lower() == "class teacher"
+                        ):
+                            allocation.reference.delete()
                     if teacher_id:
                         db.collection("class_teachers").add({
                             "class_id": class_id,
                             "teacher_id": teacher_id,
+                            "teacher_name": teacher_name,
                             "subject_name": "Class Teacher",
                             "portfolio_id": _portfolio_id(),
                             "created_at": date.today().isoformat(),
@@ -749,18 +857,22 @@ def lms_classes():
                     d.to_dict() or {} for d in _docs("class_teachers")
                     if (d.to_dict() or {}).get("teacher_id") == teacher_id
                 ]
-                distinct_classes = {
-                    row.get("class_id") for row in existing if row.get("class_id")
+                subject_allocations = [
+                    row for row in existing
+                    if str(row.get("subject_name", row.get("subject", ""))).strip().lower() != "class teacher"
+                ]
+                assigned_section_ids = {
+                    row.get("class_id") for row in subject_allocations if row.get("class_id")
                 }
                 duplicate = any(
                     row.get("class_id") == class_id
                     and str(row.get("subject_name", row.get("subject", ""))).strip().lower() == subject_name.lower()
-                    for row in existing
+                    for row in subject_allocations
                 )
                 if duplicate:
                     error = "This teacher is already assigned to this class for that subject."
-                elif class_id not in distinct_classes and len(distinct_classes) >= 10:
-                    error = "A teacher can be assigned to a maximum of 10 sections/classes."
+                elif class_id not in assigned_section_ids and len(assigned_section_ids) >= 10:
+                    error = "A teacher can be assigned to a maximum of 10 different sections/classes."
                 else:
                     teacher_data = teacher_doc.to_dict() or {}
                     db.collection("class_teachers").add({
@@ -804,6 +916,8 @@ def lms_classes():
         elif action == "delete_all_allocations":
             for allocation in _docs("class_teachers"):
                 allocation.reference.delete()
+            for class_doc in _docs("classes"):
+                class_doc.reference.update({"teacher_id": "", "teacher_name": ""})
             return redirect(url_for("lms.lms_classes", saved="deleted_all_allocations"))
 
         elif action == "unassign_student":
@@ -824,6 +938,14 @@ def lms_classes():
             ref = db.collection("class_teachers").document(allocation_id)
             doc = ref.get()
             if doc.exists and _in_portfolio(doc.to_dict() or {}):
+                allocation_data = doc.to_dict() or {}
+                if str(allocation_data.get("subject_name", allocation_data.get("subject", ""))).strip().lower() == "class teacher":
+                    class_ref = db.collection("classes").document(allocation_data.get("class_id", ""))
+                    class_doc = class_ref.get()
+                    if class_doc.exists and _in_portfolio(class_doc.to_dict() or {}):
+                        class_data = class_doc.to_dict() or {}
+                        if class_data.get("teacher_id") == allocation_data.get("teacher_id"):
+                            class_ref.update({"teacher_id": "", "teacher_name": ""})
                 ref.delete()
                 return redirect(url_for("lms.lms_classes", saved="removed"))
 
@@ -875,13 +997,26 @@ def lms_classes():
         row["id"] = doc.id
         teachers.append(row)
 
-    subjects = []
+    # Build one reliable subject list from the subject catalogue, subjects already
+    # entered on faculty profiles, and existing allocations. This keeps the dropdown
+    # populated even when older installations do not have a separate subjects collection.
+    subject_labels = {}
     for doc in _docs("subjects"):
         row = doc.to_dict() or {}
-        row["id"] = doc.id
-        row["label"] = row.get("name", row.get("subject", row.get("title", "")))
-        if row["label"]:
-            subjects.append(row)
+        label = str(row.get("name") or row.get("subject") or row.get("title") or "").strip()
+        if label:
+            subject_labels[label.casefold()] = label
+
+    for teacher in teachers:
+        raw_subjects = teacher.get("allotted_subjects") or teacher.get("subjects") or ""
+        if isinstance(raw_subjects, (list, tuple, set)):
+            teacher_subjects = raw_subjects
+        else:
+            teacher_subjects = str(raw_subjects).replace(";", ",").replace("\\n", ",").split(",")
+        for item in teacher_subjects:
+            label = str(item).strip()
+            if label:
+                subject_labels[label.casefold()] = label
 
     allocations = []
     for doc in _docs("class_teachers"):
@@ -889,13 +1024,21 @@ def lms_classes():
         row["id"] = doc.id
         allocations.append(row)
 
-    teacher_classes = {}
     for row in allocations:
-        teacher_classes.setdefault(row.get("teacher_id"), set()).add(row.get("class_id"))
-    teacher_load = {
-        teacher_id: len(class_ids)
-        for teacher_id, class_ids in teacher_classes.items()
-    }
+        subject = str(row.get("subject_name", row.get("subject", ""))).strip()
+        if subject and subject.casefold() != "class teacher":
+            subject_labels[subject.casefold()] = subject
+
+    subjects = [{"label": label} for label in sorted(subject_labels.values(), key=str.casefold)]
+
+    teacher_sections = {}
+    for row in allocations:
+        subject = str(row.get("subject_name", row.get("subject", ""))).strip().casefold()
+        teacher_id = row.get("teacher_id")
+        class_id = row.get("class_id")
+        if teacher_id and class_id and subject != "class teacher":
+            teacher_sections.setdefault(teacher_id, set()).add(class_id)
+    teacher_load = {teacher_id: len(section_ids) for teacher_id, section_ids in teacher_sections.items()}
 
     students = []
     for doc in _docs("students"):
@@ -933,7 +1076,7 @@ def lms_performance():
         if sid:
             item = attendance_by_student.setdefault(sid, {"total": 0, "present": 0})
             item["total"] += 1
-            if str(record.get("status", "")).upper() in ("PRESENT", "P", "1", "TRUE"):
+            if str(record.get("status", "")).upper() in ("PRESENT", "P", "1", "TRUE", "LATE"):
                 item["present"] += 1
 
     results_by_student = {}
@@ -944,10 +1087,11 @@ def lms_performance():
         item = results_by_student.setdefault(sid, {"count": 0, "percentages": []})
         item["count"] += 1
         try:
-            marks, maximum = float(record.get("marks")), float(record.get("max_marks"))
-            if maximum > 0:
+            marks = float(record.get("marks", record.get("score", 0)) or 0)
+            maximum = float(record.get("max_marks", 100) or 100)
+            if math.isfinite(marks) and math.isfinite(maximum) and maximum > 0 and 0 <= marks <= maximum:
                 item["percentages"].append((marks / maximum) * 100)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             pass
 
     assignments_by_student = {}

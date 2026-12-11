@@ -171,7 +171,7 @@
 
 <body>
 
-<a href="{{ url_for('faculty_logout') }}" class="logout-button"
+<a href="{{ url_for('staff_logout') }}" class="logout-button"
    onclick="return confirm('Are you sure you want to logout?');">
     🚪 Logout
 </a>
@@ -182,46 +182,23 @@
          alt="IESC Logo" class="logo">
 
     <div class="school-name">{{ current_school_name }}</div>
-    <div class="subtitle">Faculty Portal — Fee Management System</div>
+    <div class="subtitle">Faculty Portal — Academic Workspace</div>
 
     <div class="user-badge">👤 Logged in as: {{ current_username }}</div>
 
     <div class="menu">
 
-        <a href="/faculty-lms" class="green"><span class="icon">🎓</span>Open LMS Teaching Workspace</a>
-
-        <a href="/generate-challan">
-            <span class="icon">🖨️</span>
-            Generate Challan
+        <a href="/staff-lms" class="green">
+            <span class="icon">🎓</span>
+            Open LMS Teaching Workspace
         </a>
 
-        <a href="/fee-payments" class="amber">
-            <span class="icon">💳</span>
-            Fee Payments
-        </a>
-
-        <a href="/students">
-            <span class="icon">👨‍🎓</span>
-            Student's Information
-        </a>
-
-        <a href="/students/add" class="green">
-            <span class="icon">➕</span>
-            Add New Student
-        </a>
-
-        <a href="/teachers" class="sky">
-            <span class="icon">👩‍🏫</span>
-            Teachers Information
-        </a>
-
-        <a href="/expenses" class="rose">
-            <span class="icon">💸</span>
-            School Expenses
+        <a href="/faculty/classes" class="sky">
+            <span class="icon">🏫</span>
+            My Assigned Classes
         </a>
 
     </div>
-
     <div class="footer">
         Irshad Educational Academy
         <br>Academic Session 2026–2027

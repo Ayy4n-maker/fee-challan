@@ -549,33 +549,13 @@
 
 
     <!-- =====================================================
-         STAFF ACCESS
+         FACULTY & STUDENT ACCOUNTS
          ===================================================== -->
 
     <div class="staff-card">
-
-        <div class="section-title">🔑 Staff Login Credentials</div>
-
-        <p>Share these credentials with staff members so they can manage students and print challans for this portfolio.</p>
-
-        <form action="/admin/update-staff" method="POST" class="staff-form">
-
-            <div class="form-group">
-                <label class="form-label">Staff Username</label>
-                <input type="text" name="staff_username" value="{{ staff_username }}" required class="form-input">
-            </div>
-
-            <div class="form-group">
-                <label class="form-label">Staff Password</label>
-                <input type="text" name="staff_password" value="{{ staff_password }}" required class="form-input">
-            </div>
-
-            <div>
-                <button type="submit" class="save-btn">💾 Save Staff Login</button>
-            </div>
-
-        </form>
-
+        <div class="section-title">👥 Faculty & Student Accounts</div>
+        <p>Create individual Faculty and Student logins, assign classes, and manage account access from the Admin Portal.</p>
+        <a href="/lms/accounts" class="btn btn-navy">Manage Accounts</a>
     </div>
 
 
@@ -635,7 +615,7 @@
             <div class="group-label">🔧 System</div>
             <div class="btn-row">
                 <a href="/admin-lms" class="btn btn-blue">🎓 LMS Control Centre</a>
-                <a href="/staff" class="btn btn-slate">👔 Staff Portal</a>
+                <a href="/staff" class="btn btn-slate">👔 Faculty Portal</a>
                 <a href="/register" class="btn btn-teal">🏫 Create New Portfolio</a>
                 <a href="/" class="btn btn-light">🏠 Main Page</a>
             </div>

@@ -4,7 +4,7 @@
     <script defer src="{{ url_for('static', filename='iesc-ui.js') }}"></script>
 </head>
 <body class="iesc-app"><div class="iesc-shell">
-<aside class="iesc-sidebar"><div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>{{ 'Admin Portal' if is_admin else 'Staff Portal' }}</span></div></div>
+<aside class="iesc-sidebar"><div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>{{ 'Admin Portal' if is_admin else 'Faculty Portal' }}</span></div></div>
 <nav class="iesc-nav"><div class="iesc-nav-label">Workspace</div><a href="{{ '/admin-lms' if is_admin else '/staff-lms' }}">🏠 <span>Dashboard</span></a>{% if not is_admin %}<a href="/faculty/classes">🎓 <span>My Classes</span></a>{% endif %}
 {% if is_admin %}<a href="/lms/manage/subjects">📚 <span>Subjects</span></a>{% endif %}
 <a href="/lms/manage/assignments">📝 <span>Assignments</span></a><a href="/lms/manage/attendance">📅 <span>Attendance</span></a><a href="/lms/manage/results">📊 <span>Results</span></a><a href="/lms/manage/materials">📖 <span>Materials</span></a><a href="/lms/manage/announcements">📢 <span>Announcements</span></a>
@@ -40,10 +40,17 @@
 <select name="student_id"><option value="">Entire class / unspecified</option>{% for s in students %}<option value="{{ s.id }}">{{ s.name }}{% if s.class_name %} — {{ s.class_name }}{% endif %}</option>{% endfor %}</select>
 </label>
 <label>Class / Section<input name="class_name" placeholder="e.g. Class 8"></label>
+{% elif not is_admin and collection in ['materials','announcements'] %}
+<label>Teaching class
+<select name="class_id" required>
+<option value="">Choose your assigned class</option>
+{% for c in classes %}<option value="{{ c.id }}">{{ c.class_name }} — {{ c.class_code }}</option>{% endfor %}
+</select>
+</label>
 {% endif %}
 <label>Date<input type="date" name="date"></label>
 {% if collection == 'assignments' %}<label>Due date<input type="date" name="due_date"></label>{% endif %}
-{% if collection in ['attendance','assignments','results'] %}<label>Status<select name="status"><option>Published</option><option>Pending</option><option>Present</option><option>Absent</option><option>Submitted</option><option>Overdue</option></select></label>{% endif %}
+{% if collection == 'attendance' %}<label>Attendance status<select name="status" required><option>Present</option><option>Absent</option><option>Late</option><option>Excused</option></select></label>{% elif collection in ['assignments','results'] %}<label>Status<select name="status"><option>Published</option><option>Pending</option><option>Submitted</option><option>Overdue</option></select></label>{% endif %}
 {% if collection == 'results' %}<label>Marks<input name="marks" type="number" step="any"></label><label>Maximum marks<input name="max_marks" type="number" step="any"></label>{% endif %}
 {% if collection == 'materials' %}<label>Resource URL<input name="file_url" type="url" placeholder="https://..."></label>{% endif %}
 <label style="grid-column:1/-1">Description / Message<textarea name="description" rows="3" placeholder="Add details"></textarea></label>

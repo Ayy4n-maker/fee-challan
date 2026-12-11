@@ -2,10 +2,13 @@ from flask import Flask, render_template, request, redirect, url_for, session, g
 from datetime import date, timedelta
 import os
 import uuid
+import math
 from functools import wraps
+from urllib.parse import urlparse
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from firebase_config import get_firestore_db
+from account_utils import generate_iesc_credentials, encrypt_iesc_password
 
 
 app = Flask(__name__)
@@ -15,9 +18,19 @@ app = Flask(__name__)
 # SECRET KEY
 # ==========================================================
 
-app.secret_key = os.environ.get(
-    "SECRET_KEY",
-    "IESC_FEE_SYSTEM_SECRET_KEY_2026"
+_secret_key = os.environ.get("SECRET_KEY")
+if not _secret_key:
+    if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+        raise RuntimeError("Set a strong SECRET_KEY in Vercel Environment Variables before deployment.")
+    # Local development only: use an unpredictable key for this process.
+    _secret_key = os.urandom(32)
+app.secret_key = _secret_key
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")),
+    PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),
+    MAX_CONTENT_LENGTH=5 * 1024 * 1024,
 )
 
 
@@ -25,16 +38,52 @@ app.secret_key = os.environ.get(
 # LOGIN DETAILS
 # ==========================================================
 
-ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin1234")
+ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 
-STAFF_USERNAME = os.environ.get("STAFF_USERNAME", "staff")
-STAFF_PASSWORD = os.environ.get("STAFF_PASSWORD", "staff123")
+STAFF_USERNAME = os.environ.get("STAFF_USERNAME", "").strip()
+STAFF_PASSWORD = os.environ.get("STAFF_PASSWORD", "")
 
 
 # ==========================================================
 # HELPER — SHORT DISPLAY ID
 # ==========================================================
+
+def safe_money(value, default=0.0):
+    """Parse a non-negative finite monetary value without crashing on bad data."""
+    try:
+        amount = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if not math.isfinite(amount) or amount < 0:
+        return default
+    return amount
+
+
+def parse_nonnegative_money(value, default=0.0):
+    """Parse user-entered money and reject malformed, infinite or negative values."""
+    if value is None or str(value).strip() == "":
+        return float(default)
+    try:
+        amount = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Enter a valid amount.") from exc
+    if not math.isfinite(amount) or amount < 0:
+        raise ValueError("Amount must be a finite, non-negative number.")
+    return amount
+
+
+def fee_breakdown(payment):
+    """Return a consistent, non-duplicated fee breakdown for old and new challans."""
+    payment = payment or {}
+    other_fee = safe_money(payment.get("other_fee"))
+    annual_fee = safe_money(payment.get("annual_fee"))
+    stationery_fee = safe_money(payment.get("stationery_fee"))
+    if payment.get("fee_breakdown_version") != 2:
+        # Legacy bulk challans included annual/stationery in other_fee too.
+        other_fee = max(0.0, other_fee - annual_fee - stationery_fee)
+    return other_fee, annual_fee, stationery_fee
+
 
 def short_id(doc_id):
     """Return the first 8 characters of a Firestore document ID."""
@@ -58,11 +107,11 @@ def doc_to_dict(doc, default_index=1):
 
     try:
         serial = int(serial)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         serial = default_index
 
     d["serial_id"] = serial
-    d["display_id"] = "%03d" % serial
+    d["display_id"] = "IESC-%04d" % serial
 
     return d
 
@@ -154,9 +203,14 @@ def get_portfolio_docs(collection_name):
 
 def get_user_by_credentials(username, password, role):
 
-    db = get_firestore_db()
-    uname = username.strip().lower()
+    username = str(username or "").strip()
+    password = str(password or "")
+    uname = username.lower()
+    if not uname or not password or len(uname) > 150 or len(password) > 128:
+        return None
 
+    db = get_firestore_db()
+    matching_account_exists = False
     try:
 
         docs = db.collection("users").where(
@@ -173,7 +227,11 @@ def get_user_by_credentials(username, password, role):
 
             u = d.to_dict() or {}
 
-            if u.get("username", "").strip().lower() != uname:
+            if str(u.get("username") or "").strip().lower() != uname:
+                continue
+            matching_account_exists = True
+
+            if u.get("is_active") is False:
                 continue
 
             stored_password = u.get("password") or ""
@@ -218,8 +276,11 @@ def get_user_by_credentials(username, password, role):
     # ----------------------------------------------------------
 
     if (
-        role == "admin"
-        and uname == ADMIN_USERNAME.strip().lower()
+        not matching_account_exists
+        and role == "admin"
+        and ADMIN_USERNAME
+        and ADMIN_PASSWORD
+        and uname == ADMIN_USERNAME.lower()
         and password == ADMIN_PASSWORD
     ):
 
@@ -235,8 +296,11 @@ def get_user_by_credentials(username, password, role):
     # ----------------------------------------------------------
 
     if (
-        role == "staff"
-        and uname == STAFF_USERNAME.strip().lower()
+        not matching_account_exists
+        and role == "staff"
+        and STAFF_USERNAME
+        and STAFF_PASSWORD
+        and uname == STAFF_USERNAME.lower()
         and password == STAFF_PASSWORD
     ):
 
@@ -280,6 +344,50 @@ def staff_required(function):
         return function(*args, **kwargs)
 
     return decorated_function
+
+
+@app.before_request
+def _protect_unsafe_requests():
+    """Reject cross-origin form submissions before they reach write routes."""
+    if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
+        return None
+    source = request.headers.get("Origin") or request.headers.get("Referer")
+    if not source:
+        return "Request origin could not be verified.", 403
+    try:
+        if urlparse(source).netloc.lower() != request.host.lower():
+            return "Cross-origin request blocked.", 403
+    except (TypeError, ValueError):
+        return "Invalid request origin.", 403
+    return None
+
+
+@app.after_request
+def _apply_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    if any(session.get(key) is True for key in (
+        "admin_logged_in", "staff_logged_in", "student_logged_in", "parent_logged_in"
+    )):
+        response.headers["Cache-Control"] = "no-store, private"
+    return response
+
+
+@app.before_request
+def _refresh_authenticated_session():
+    # Remove password hashes from cookies issued by older application versions.
+    for key in ("student_user", "parent_user"):
+        account = session.get(key)
+        if isinstance(account, dict) and "password" in account:
+            safe_account = dict(account)
+            safe_account.pop("password", None)
+            session[key] = safe_account
+
+    if any(session.get(key) is True for key in (
+        "admin_logged_in", "staff_logged_in", "student_logged_in", "parent_logged_in"
+    )):
+        session.permanent = True
 
 
 def login_required(function):
@@ -344,6 +452,7 @@ def admin_login():
         if user:
 
             session.clear()
+            session.permanent = True
 
             session["admin_logged_in"] = True
 
@@ -386,9 +495,6 @@ def admin_login():
 @admin_required
 def admin():
 
-    db = get_firestore_db()
-    pid = get_current_portfolio_id()
-
     students_docs = get_portfolio_docs(
         "students"
     )
@@ -413,34 +519,24 @@ def admin():
 
         p = doc.to_dict() or {}
 
-        status = p.get(
-            "status",
-            "UNPAID"
-        )
+        status = str(p.get("status", "UNPAID")).upper()
 
         if status == "PAID":
 
-            total_received += float(
-                p.get("amount_received") or 0
+            total_received += (
+                safe_money(p.get("amount_received"))
+                or safe_money(p.get("total_payable"))
             )
 
             total_paid += 1
 
-            total_late_fee += float(
-                p.get("late_fee") or 0
-            )
+            total_late_fee += safe_money(p.get("late_fee"))
 
-            total_annual_fee += float(
-                p.get("annual_fee") or 0
-            )
+            total_annual_fee += safe_money(p.get("annual_fee"))
 
-            total_stationery_fee += float(
-                p.get("stationery_fee") or 0
-            )
+            total_stationery_fee += safe_money(p.get("stationery_fee"))
 
-            total_discount += float(
-                p.get("discount") or 0
-            )
+            total_discount += safe_money(p.get("discount"))
 
         else:
 
@@ -451,9 +547,7 @@ def admin():
     )
 
     recorded_expenses = sum(
-        float(
-            (doc.to_dict() or {}).get("amount") or 0
-        )
+        safe_money((doc.to_dict() or {}).get("amount"))
         for doc in expenses_docs
     )
 
@@ -462,9 +556,7 @@ def admin():
     )
 
     total_teacher_salaries = sum(
-        float(
-            (doc.to_dict() or {}).get("salary") or 0
-        )
+        safe_money((doc.to_dict() or {}).get("salary"))
         for doc in teachers_docs
     )
 
@@ -477,41 +569,6 @@ def admin():
         total_received
         - total_expenses
     )
-
-    staff_username = STAFF_USERNAME
-    staff_password = "********"
-
-    try:
-
-        staff_docs = (
-            db.collection("users")
-            .where(
-                "portfolio_id",
-                "==",
-                pid
-            )
-            .where(
-                "role",
-                "==",
-                "staff"
-            )
-            .get()
-        )
-
-        if staff_docs:
-
-            st = staff_docs[0].to_dict() or {}
-
-            staff_username = st.get(
-                "username",
-                staff_username
-            )
-
-    except Exception as e:
-
-        print(
-            f"Error fetching staff user credentials: {e}"
-        )
 
     return render_template(
         "admin.html",
@@ -546,9 +603,6 @@ def admin():
             "Irshad Educational Academy"
         ),
 
-        staff_username=staff_username,
-
-        staff_password=staff_password
     )
 
 
@@ -566,43 +620,39 @@ def update_staff_credentials():
     new_staff_username = request.form.get(
         "staff_username",
         ""
-    ).strip()
+    ).strip().lower()
 
     new_staff_password = request.form.get(
         "staff_password",
         ""
     ).strip()
 
-    if not new_staff_username:
-
-        return redirect(
-            url_for("admin")
-        )
+    if not new_staff_username or len(new_staff_username) > 150:
+        return redirect(url_for("admin"))
+    if new_staff_password and new_staff_password != "********" and not 8 <= len(new_staff_password) <= 128:
+        return redirect(url_for("admin"))
 
     db = get_firestore_db()
     pid = get_current_portfolio_id()
 
     try:
 
-        staff_docs = (
-            db.collection("users")
-            .where(
-                "portfolio_id",
-                "==",
-                pid
-            )
-            .where(
-                "role",
-                "==",
-                "staff"
-            )
-            .get()
-        )
+        staff_docs = [
+            doc for doc in get_portfolio_docs("users")
+            if (doc.to_dict() or {}).get("role") == "staff"
+        ]
 
         if staff_docs:
 
             staff_doc = staff_docs[0]
             staff_data = staff_doc.to_dict() or {}
+            duplicate_users = db.collection("users").get()
+            if any(
+                doc.id != staff_doc.id
+                and str((doc.to_dict() or {}).get("username", "")).strip().lower() == new_staff_username
+                for doc in duplicate_users
+            ):
+                return redirect(url_for("admin"))
 
             update_data = {
                 "username": new_staff_username,
@@ -627,6 +677,12 @@ def update_staff_credentials():
                 return redirect(
                     url_for("admin")
                 )
+            existing_usernames = {
+                str((doc.to_dict() or {}).get("username", "")).strip().lower()
+                for doc in db.collection("users").get()
+            }
+            if new_staff_username in existing_usernames:
+                return redirect(url_for("admin"))
 
             db.collection("users").add({
 
@@ -709,7 +765,6 @@ def register():
         }
 
         if not admin_username or not admin_password:
-
             return render_template(
                 "register.html",
                 error="Admin username and password are required.",
@@ -717,10 +772,21 @@ def register():
             )
 
         if not staff_username or not staff_password:
-
             return render_template(
                 "register.html",
                 error="Staff username and password are required.",
+                form_data=form_data
+            )
+
+        if (
+            len(admin_username) > 150
+            or len(staff_username) > 150
+            or not 8 <= len(admin_password) <= 128
+            or not 8 <= len(staff_password) <= 128
+        ):
+            return render_template(
+                "register.html",
+                error="Usernames must be at most 150 characters and passwords must be 8–128 characters.",
                 form_data=form_data
             )
 
@@ -750,12 +816,7 @@ def register():
 
             for u in existing_users:
 
-                u_name = (
-                    (u.to_dict() or {})
-                    .get("username", "")
-                    .strip()
-                    .lower()
-                )
+                u_name = str((u.to_dict() or {}).get("username") or "").strip().lower()
 
                 if u_name:
 
@@ -789,43 +850,31 @@ def register():
             f"port_{uuid.uuid4().hex[:10]}"
         )
 
-        db.collection("users").add({
-
+        batch = db.batch()
+        admin_ref = db.collection("users").document()
+        staff_ref = db.collection("users").document()
+        batch.set(admin_ref, {
             "username": admin_username,
-
-            "password": generate_password_hash(
-                admin_password
-            ),
-
+            "password": generate_password_hash(admin_password),
             "role": "admin",
-
             "portfolio_id": portfolio_id,
-
             "school_name": school_name,
-
+            "is_active": True,
             "created_at": date.today().isoformat(),
-
         })
-
-        db.collection("users").add({
-
+        batch.set(staff_ref, {
             "username": staff_username,
-
-            "password": generate_password_hash(
-                staff_password
-            ),
-
+            "password": generate_password_hash(staff_password),
             "role": "staff",
-
             "portfolio_id": portfolio_id,
-
             "school_name": school_name,
-
+            "is_active": True,
             "created_at": date.today().isoformat(),
-
         })
+        batch.commit()
 
         session.clear()
+        session.permanent = True
 
         session["admin_logged_in"] = True
 
@@ -889,6 +938,7 @@ def staff_login():
         if user:
 
             session.clear()
+            session.permanent = True
 
             session["staff_logged_in"] = True
 
@@ -932,26 +982,9 @@ def staff_login():
 @app.route("/staff")
 @login_required
 def staff():
-
-    total_students = len(
-        get_portfolio_docs("students")
-    )
-
-    return render_template(
-        "index.html",
-
-        total_students=total_students,
-
-        current_username=session.get(
-            "username",
-            "staff"
-        ),
-
-        current_school_name=session.get(
-            "school_name",
-            "Irshad Educational Academy"
-        )
-    )
+    if session.get("admin_logged_in") is True:
+        return redirect(url_for("admin"))
+    return redirect(url_for("lms.staff_lms"))
 
 
 # ==========================================================
@@ -973,22 +1006,10 @@ def staff_logout():
 # ==========================================================
 
 @app.route("/students")
-@login_required
+@admin_required
 def students():
 
-    docs = get_portfolio_docs(
-        "students"
-    )
-    if session.get("staff_logged_in") is True:
-        teacher_id = session.get("teacher_id", "")
-        assigned_class_ids = {
-            doc.id for doc in get_portfolio_docs("classes")
-            if (doc.to_dict() or {}).get("teacher_id") == teacher_id
-        } if teacher_id else set()
-        docs = [
-            doc for doc in docs
-            if (doc.to_dict() or {}).get("class_id") in assigned_class_ids
-        ]
+    docs = get_portfolio_docs("students")
 
     student_list = [
 
@@ -1029,7 +1050,7 @@ def students():
 # ==========================================================
 
 @app.route("/generate-challan")
-@login_required
+@admin_required
 def generate_challan_list():
 
     search_id = request.args.get(
@@ -1099,9 +1120,7 @@ def generate_challan_list():
                 int(
                     s.get("serial_id") or 0
                 ),
-                s.get(
-                    "student_name"
-                ) or ""
+                str(s.get("student_name") or "")
             )
         )
 
@@ -1122,7 +1141,7 @@ def generate_challan_list():
     "/students/add",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def add_student():
 
     if request.method == "POST":
@@ -1191,18 +1210,17 @@ def add_student():
             ""
         )
 
+        if not student_name.strip():
+            return "Student name is required.", 400
+        if date_of_birth:
+            try:
+                date.fromisoformat(date_of_birth)
+            except (ValueError, TypeError):
+                return "Enter a valid date of birth.", 400
         try:
-
-            monthly_fee = float(
-                monthly_fee
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            monthly_fee = 0.0
+            monthly_fee = parse_nonnegative_money(monthly_fee)
+        except ValueError as exc:
+            return str(exc), 400
 
         db = get_firestore_db()
 
@@ -1232,59 +1250,61 @@ def add_student():
 
                 except (
                     ValueError,
-                    TypeError
+                    TypeError,
+                    OverflowError
                 ):
 
                     pass
 
-        next_serial = (
-            max(
-                serials,
-                default=len(
-                    portfolio_students_docs
-                )
-            ) + 1
-        )
-
-        db.collection(
-            "students"
-        ).add({
-
+        credentials = generate_iesc_credentials(db)
+        next_serial = int(credentials["iesc_id"].split("-", 1)[1])
+        student_ref = db.collection("students").document()
+        user_ref = db.collection("users").document()
+        batch = db.batch()
+        batch.set(student_ref, {
             "portfolio_id": pid,
-
             "serial_id": next_serial,
-
+            "iesc_id": credentials["iesc_id"],
             "student_name": student_name,
-
             "roll_no": roll_no,
-
             "father_name": father_name,
-
             "date_of_birth": date_of_birth,
-
             "gender": gender,
-
             "class_name": class_name,
-
             "section": section,
-
             "mother_phone": mother_phone,
-
             "father_phone": father_phone,
-
             "address": address,
-
             "monthly_fee": monthly_fee,
-
             "previous_school": previous_school,
-
             "previous_coaching": previous_coaching,
-
+            "created_at": date.today().isoformat(),
         })
+        batch.set(user_ref, {
+            "iesc_id": credentials["iesc_id"],
+            "username": credentials["username"],
+            "password": credentials["password_hash"],
+            "password_encrypted": encrypt_iesc_password(credentials["password"], app.secret_key),
+            "role": "student",
+            "name": student_name,
+            "class_name": class_name,
+            "section": section,
+            "student_id": student_ref.id,
+            "portfolio_id": pid,
+            "school_name": session.get("school_name", "Irshad Educational Academy"),
+            "is_active": True,
+            "created_by": session.get("username", "admin"),
+            "created_at": date.today().isoformat(),
+        })
+        batch.commit()
 
-        return redirect(
-            url_for("students")
-        )
+        response = app.make_response(render_template(
+            "add_student.html",
+            credentials=credentials,
+            created=True
+        ))
+        response.headers["Cache-Control"] = "no-store, private"
+        return response
 
     return render_template(
         "add_student.html"
@@ -1299,7 +1319,7 @@ def add_student():
     "/students/update/<student_id>",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def update_student(student_id):
 
     db = get_firestore_db()
@@ -1391,18 +1411,17 @@ def update_student(student_id):
             ""
         )
 
+        if not student_name.strip():
+            return "Student name is required.", 400
+        if date_of_birth:
+            try:
+                date.fromisoformat(date_of_birth)
+            except (ValueError, TypeError):
+                return "Enter a valid date of birth.", 400
         try:
-
-            monthly_fee = float(
-                monthly_fee
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            monthly_fee = 0.0
+            monthly_fee = parse_nonnegative_money(monthly_fee)
+        except ValueError as exc:
+            return str(exc), 400
 
         ref.update({
 
@@ -1434,6 +1453,11 @@ def update_student(student_id):
 
         })
 
+        for user_doc in get_portfolio_docs("users"):
+            user_data = user_doc.to_dict() or {}
+            if user_data.get("student_id") == student_id and user_data.get("role") == "student":
+                user_doc.reference.update({"name": student_name})
+
         return redirect(
             url_for("students")
         )
@@ -1452,7 +1476,7 @@ def update_student(student_id):
     "/students/delete/<student_id>",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def delete_student(student_id):
 
     db = get_firestore_db()
@@ -1492,6 +1516,14 @@ def delete_student(student_id):
 
             payment.reference.delete()
 
+    # Remove the linked login so a deleted student cannot keep authenticating.
+    for user_doc in get_portfolio_docs("users"):
+        if (user_doc.to_dict() or {}).get("student_id") == student_id:
+            user_doc.reference.delete()
+    for parent_doc in get_portfolio_docs("parent_accounts"):
+        if (parent_doc.to_dict() or {}).get("student_id") == student_id:
+            parent_doc.reference.delete()
+
     ref.delete()
 
     return redirect(
@@ -1507,7 +1539,7 @@ def delete_student(student_id):
     "/students/delete-all",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def delete_all_students():
 
     db = get_firestore_db()
@@ -1515,6 +1547,14 @@ def delete_all_students():
     students_docs = get_portfolio_docs(
         "students"
     )
+
+    student_ids = {student_doc.id for student_doc in students_docs}
+    for user_doc in get_portfolio_docs("users"):
+        if (user_doc.to_dict() or {}).get("student_id") in student_ids:
+            user_doc.reference.delete()
+    for parent_doc in get_portfolio_docs("parent_accounts"):
+        if (parent_doc.to_dict() or {}).get("student_id") in student_ids:
+            parent_doc.reference.delete()
 
     for student_doc in students_docs:
 
@@ -1557,7 +1597,7 @@ def delete_all_students():
     "/students/generate/<student_id>",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def generate_challan(student_id):
 
     db = get_firestore_db()
@@ -1594,96 +1634,18 @@ def generate_challan(student_id):
 
     if request.method == "POST":
 
-        tuition_fee = (
-            request.form.get(
-                "tuition_fee"
-            ) or "0"
-        )
-
-        other_fee = (
-            request.form.get(
-                "other_fee"
-            ) or "0"
-        )
-
-        late_fee = (
-            request.form.get(
-                "late_fee"
-            ) or "0"
-        )
-
-        discount = (
-            request.form.get(
-                "discount"
-            ) or "0"
-        )
-
+        tuition_raw = request.form.get("tuition_fee", "").strip()
         try:
-
-            tuition_fee = float(
-                tuition_fee
+            tuition_fee = (
+                safe_money(student.get("monthly_fee"))
+                if not tuition_raw
+                else parse_nonnegative_money(tuition_raw)
             )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            tuition_fee = float(
-                student.get(
-                    "monthly_fee"
-                ) or 0
-            )
-
-        try:
-
-            other_fee = float(
-                other_fee
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            other_fee = 0.0
-
-        try:
-
-            late_fee = float(
-                late_fee
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            late_fee = 0.0
-
-        try:
-
-            discount = float(
-                discount
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            discount = 0.0
-
-        total_payable = (
-            tuition_fee
-            + other_fee
-            + late_fee
-            - discount
-        )
-
-        if total_payable < 0:
-
-            total_payable = 0.0
+            other_fee = parse_nonnegative_money(request.form.get("other_fee", "0") or "0")
+            late_fee = parse_nonnegative_money(request.form.get("late_fee", "0") or "0")
+            discount = parse_nonnegative_money(request.form.get("discount", "0") or "0")
+        except ValueError as exc:
+            return str(exc), 400
 
         all_student_payments = (
             db.collection("fee_payments")
@@ -1696,19 +1658,31 @@ def generate_challan(student_id):
         )
 
         existing_doc = None
+        existing_data = {}
 
         for p_doc in all_student_payments:
-
+            payment_data = p_doc.to_dict() or {}
             if (
-                p_doc.to_dict().get(
-                    "fee_month"
-                )
-                == fee_month
+                payment_data.get("fee_month") == fee_month
+                and is_doc_in_portfolio(payment_data)
             ):
-
                 existing_doc = p_doc
-
+                existing_data = payment_data
                 break
+
+        annual_fee = 0.0
+        stationery_fee = 0.0
+        if existing_doc and str(existing_data.get("status", "")).upper() != "PAID":
+            _, annual_fee, stationery_fee = fee_breakdown(existing_data)
+
+        existing_is_paid = bool(existing_doc and str(existing_data.get("status", "")).upper() == "PAID")
+        if not existing_is_paid and discount > tuition_fee + other_fee + annual_fee + stationery_fee + late_fee:
+            return "Discount cannot exceed the total fee.", 400
+
+        total_payable = max(
+            tuition_fee + other_fee + annual_fee + stationery_fee + late_fee - discount,
+            0.0
+        )
 
         if existing_doc:
 
@@ -1716,60 +1690,29 @@ def generate_challan(student_id):
                 existing_doc
             )
 
-            if existing.get("status") == "PAID":
-
+            if str(existing.get("status", "")).upper() == "PAID":
+                existing_other_fee, annual_fee, stationery_fee = fee_breakdown(existing)
+                try:
+                    paid_challan_date = date.fromisoformat(str(existing.get("challan_date", ""))).strftime("%d-%m-%Y")
+                except (ValueError, TypeError):
+                    paid_challan_date = challan_date.strftime("%d-%m-%Y")
+                try:
+                    paid_due_date = date.fromisoformat(str(existing.get("due_date", ""))).strftime("%d-%m-%Y")
+                except (ValueError, TypeError):
+                    paid_due_date = due_date.strftime("%d-%m-%Y")
                 return render_template(
-
                     "generate_challan.html",
-
                     student=student,
-
-                    challan_date=(
-                        date.fromisoformat(
-                            existing[
-                                "challan_date"
-                            ]
-                        ).strftime(
-                            "%d-%m-%Y"
-                        )
-                    ),
-
-                    due_date=(
-                        date.fromisoformat(
-                            existing[
-                                "due_date"
-                            ]
-                        ).strftime(
-                            "%d-%m-%Y"
-                        )
-                    ),
-
+                    challan_date=paid_challan_date,
+                    due_date=paid_due_date,
                     fee_month=fee_month,
-
-                    tuition_fee=existing.get(
-                        "tuition_fee",
-                        0
-                    ),
-
-                    other_fee=existing.get(
-                        "other_fee",
-                        0
-                    ),
-
-                    late_fee=existing.get(
-                        "late_fee",
-                        0
-                    ),
-
-                    discount=existing.get(
-                        "discount",
-                        0
-                    ),
-
-                    total_payable=existing.get(
-                        "total_payable",
-                        0
-                    )
+                    tuition_fee=safe_money(existing.get("tuition_fee")),
+                    other_fee=existing_other_fee,
+                    annual_fee=annual_fee,
+                    stationery_fee=stationery_fee,
+                    late_fee=safe_money(existing.get("late_fee")),
+                    discount=safe_money(existing.get("discount")),
+                    total_payable=safe_money(existing.get("total_payable"))
                 )
 
             existing_doc.reference.update({
@@ -1785,6 +1728,15 @@ def generate_challan(student_id):
 
                 "other_fee":
                     other_fee,
+
+                "annual_fee":
+                    annual_fee,
+
+                "stationery_fee":
+                    stationery_fee,
+
+                "fee_breakdown_version":
+                    2,
 
                 "late_fee":
                     late_fee,
@@ -1848,6 +1800,15 @@ def generate_challan(student_id):
                 "other_fee":
                     other_fee,
 
+                "annual_fee":
+                    annual_fee,
+
+                "stationery_fee":
+                    stationery_fee,
+
+                "fee_breakdown_version":
+                    2,
+
                 "late_fee":
                     late_fee,
 
@@ -1890,6 +1851,10 @@ def generate_challan(student_id):
 
             other_fee=other_fee,
 
+            annual_fee=annual_fee,
+
+            stationery_fee=stationery_fee,
+
             late_fee=late_fee,
 
             discount=discount,
@@ -1926,7 +1891,7 @@ def generate_challan(student_id):
     "/students/generate-all",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def generate_all_challans():
 
     db = get_firestore_db()
@@ -1967,8 +1932,7 @@ def generate_all_challans():
             ValueError,
             TypeError
         ):
-
-            pass
+            return "Enter a valid challan issue date.", 400
 
         due_date_input = (
             request.form.get(
@@ -1990,86 +1954,19 @@ def generate_all_challans():
             ValueError,
             TypeError
         ):
+            return "Enter a valid challan due date.", 400
 
-            due_date = (
-                challan_date
-                + timedelta(days=10)
-            )
-
-        try:
-
-            other_fee = float(
-                request.form.get(
-                    "other_fee"
-                ) or 0
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            other_fee = 0.0
+        if due_date < challan_date:
+            return "Due date cannot be earlier than the challan issue date.", 400
 
         try:
-
-            annual_fee = float(
-                request.form.get(
-                    "annual_fee"
-                ) or 0
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            annual_fee = 0.0
-
-        try:
-
-            stationery_fee = float(
-                request.form.get(
-                    "stationery_fee"
-                ) or 0
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            stationery_fee = 0.0
-
-        try:
-
-            late_fee = float(
-                request.form.get(
-                    "late_fee"
-                ) or 0
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            late_fee = 0.0
-
-        try:
-
-            discount = float(
-                request.form.get(
-                    "discount"
-                ) or 0
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            discount = 0.0
+            other_fee = parse_nonnegative_money(request.form.get("other_fee", "0") or "0")
+            annual_fee = parse_nonnegative_money(request.form.get("annual_fee", "0") or "0")
+            stationery_fee = parse_nonnegative_money(request.form.get("stationery_fee", "0") or "0")
+            late_fee = parse_nonnegative_money(request.form.get("late_fee", "0") or "0")
+            discount = parse_nonnegative_money(request.form.get("discount", "0") or "0")
+        except ValueError as exc:
+            return str(exc), 400
 
         combined_other_fee = (
             other_fee
@@ -2097,22 +1994,31 @@ def generate_all_challans():
             )
         )
 
+        if any(
+            discount > safe_money(student.get("monthly_fee")) + combined_other_fee + late_fee
+            for student in student_list
+        ):
+            return "Discount cannot exceed an individual student's total fee.", 400
+
         challans = []
 
         for student in student_list:
 
-            tuition_fee = float(
-                student.get(
-                    "monthly_fee"
-                ) or 0
-            )
+            tuition_fee = safe_money(student.get("monthly_fee"))
+            student_other_fee = other_fee
+            student_annual_fee = annual_fee
+            student_stationery_fee = stationery_fee
+            student_late_fee = late_fee
+            student_discount = discount
 
             total_payable = max(
 
                 tuition_fee
-                + combined_other_fee
-                + late_fee
-                - discount,
+                + student_other_fee
+                + student_annual_fee
+                + student_stationery_fee
+                + student_late_fee
+                - student_discount,
 
                 0.0
 
@@ -2130,137 +2036,87 @@ def generate_all_challans():
                 .get()
             )
 
-            existing = None
+            existing_doc = None
+            existing_data = {}
 
             for p_doc in all_student_payments:
-
+                payment_data = p_doc.to_dict() or {}
                 if (
-                    p_doc.to_dict().get(
-                        "fee_month"
-                    )
-                    == fee_month
+                    payment_data.get("fee_month") == fee_month
+                    and is_doc_in_portfolio(payment_data)
                 ):
-
-                    existing = p_doc.to_dict()
-
+                    existing_doc = p_doc
+                    existing_data = payment_data
                     break
 
-            if not existing:
-
-                db.collection(
-                    "fee_payments"
-                ).add({
-
-                    "portfolio_id":
-                        get_current_portfolio_id(),
-
-                    "student_id":
-                        student["id"],
-
-                    "student_name":
-                        student.get(
-                            "student_name",
-                            ""
-                        ),
-
-                    "father_name":
-                        student.get(
-                            "father_name",
-                            ""
-                        ),
-
-                    "roll_no":
-                        student.get(
-                            "roll_no",
-                            ""
-                        ),
-
-                    "class_name":
-                        student.get(
-                            "class_name",
-                            ""
-                        ),
-
-                    "fee_month":
-                        fee_month,
-
-                    "challan_date":
-                        challan_date.isoformat(),
-
-                    "due_date":
-                        due_date.isoformat(),
-
-                    "tuition_fee":
-                        tuition_fee,
-
-                    "other_fee":
-                        combined_other_fee,
-
-                    "annual_fee":
-                        annual_fee,
-
-                    "stationery_fee":
-                        stationery_fee,
-
-                    "late_fee":
-                        late_fee,
-
-                    "discount":
-                        discount,
-
-                    "total_payable":
-                        total_payable,
-
-                    "status":
-                        "UNPAID",
-
-                    "payment_date":
-                        None,
-
-                    "amount_received":
+            if existing_doc and str(existing_data.get("status", "")).upper() == "PAID":
+                # Never rewrite a paid receipt when regenerating a bulk challan.
+                tuition_fee = safe_money(existing_data.get("tuition_fee", tuition_fee))
+                student_other_fee = safe_money(existing_data.get("other_fee", student_other_fee))
+                student_annual_fee = safe_money(existing_data.get("annual_fee", student_annual_fee))
+                student_stationery_fee = safe_money(existing_data.get("stationery_fee", student_stationery_fee))
+                # Older bulk challans stored annual and stationery fees inside
+                # other_fee as well as in their own fields. Correct only the
+                # displayed breakdown for those legacy records; do not rewrite
+                # the paid receipt or its stored total.
+                if existing_data.get("fee_breakdown_version") != 2:
+                    student_other_fee = max(
                         0.0,
-
-                })
+                        student_other_fee - student_annual_fee - student_stationery_fee
+                    )
+                student_late_fee = safe_money(existing_data.get("late_fee", student_late_fee))
+                student_discount = safe_money(existing_data.get("discount", student_discount))
+                total_payable = safe_money(existing_data.get("total_payable", total_payable))
+                try:
+                    challan_date_display = date.fromisoformat(str(existing_data.get("challan_date"))).strftime("%d-%m-%Y")
+                except (ValueError, TypeError):
+                    challan_date_display = challan_date.strftime("%d-%m-%Y")
+                try:
+                    due_date_display = date.fromisoformat(str(existing_data.get("due_date"))).strftime("%d-%m-%Y")
+                except (ValueError, TypeError):
+                    due_date_display = due_date.strftime("%d-%m-%Y")
+            else:
+                payment_values = {
+                    "student_name": student.get("student_name", ""),
+                    "father_name": student.get("father_name", ""),
+                    "roll_no": student.get("roll_no", ""),
+                    "class_name": student.get("class_name", ""),
+                    "fee_month": fee_month,
+                    "challan_date": challan_date.isoformat(),
+                    "due_date": due_date.isoformat(),
+                    "tuition_fee": tuition_fee,
+                    "other_fee": student_other_fee,
+                    "annual_fee": student_annual_fee,
+                    "stationery_fee": student_stationery_fee,
+                    "fee_breakdown_version": 2,
+                    "late_fee": student_late_fee,
+                    "discount": student_discount,
+                    "total_payable": total_payable,
+                    "status": "UNPAID",
+                    "payment_date": None,
+                    "amount_received": 0.0,
+                }
+                if existing_doc:
+                    existing_doc.reference.update(payment_values)
+                else:
+                    payment_values["portfolio_id"] = get_current_portfolio_id()
+                    payment_values["student_id"] = student["id"]
+                    db.collection("fee_payments").add(payment_values)
+                challan_date_display = challan_date.strftime("%d-%m-%Y")
+                due_date_display = due_date.strftime("%d-%m-%Y")
 
             challans.append({
-
-                "student":
-                    student,
-
-                "challan_date":
-                    challan_date.strftime(
-                        "%d-%m-%Y"
-                    ),
-
-                "due_date":
-                    due_date.strftime(
-                        "%d-%m-%Y"
-                    ),
-
-                "fee_month":
-                    fee_month,
-
-                "tuition_fee":
-                    tuition_fee,
-
-                "other_fee":
-                    combined_other_fee,
-
-                "annual_fee":
-                    annual_fee,
-
-                "stationery_fee":
-                    stationery_fee,
-
-                "late_fee":
-                    late_fee,
-
-                "discount":
-                    discount,
-
-                "total_payable":
-                    total_payable,
-
+                "student": student,
+                "challan_date": challan_date_display,
+                "due_date": due_date_display,
+                "fee_month": fee_month,
+                "tuition_fee": tuition_fee,
+                "other_fee": student_other_fee,
+                "annual_fee": student_annual_fee,
+                "stationery_fee": student_stationery_fee,
+                "late_fee": student_late_fee,
+                "discount": student_discount,
+                "total_payable": total_payable,
             })
 
         return render_template(
@@ -2288,7 +2144,7 @@ def generate_all_challans():
 # ==========================================================
 
 @app.route("/fee-payments")
-@login_required
+@admin_required
 def fee_payments():
 
     search_id = request.args.get(
@@ -2350,9 +2206,7 @@ def fee_payments():
 
     for payment in payments:
 
-        if payment.get(
-            "status"
-        ) == "PAID":
+        if str(payment.get("status", "")).upper() == "PAID":
 
             payment[
                 "display_status"
@@ -2426,15 +2280,9 @@ def fee_payments():
                 3
             ),
 
-            p.get(
-                "due_date",
-                ""
-            ),
+            str(p.get("due_date") or ""),
 
-            p.get(
-                "student_name",
-                ""
-            )
+            str(p.get("student_name") or "")
 
         )
 
@@ -2461,7 +2309,7 @@ def fee_payments():
     "/fee-payments/mark-paid/<payment_id>",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def mark_paid(payment_id):
 
     db = get_firestore_db()
@@ -2488,9 +2336,7 @@ def mark_paid(payment_id):
 
     payment = doc.to_dict() or {}
 
-    if payment.get(
-        "status"
-    ) == "PAID":
+    if str(payment.get("status", "")).upper() == "PAID":
 
         return redirect(
             url_for(
@@ -2505,12 +2351,7 @@ def mark_paid(payment_id):
         "payment_date":
             date.today().isoformat(),
 
-        "amount_received":
-            float(
-                payment.get(
-                    "total_payable"
-                ) or 0
-            ),
+        "amount_received": safe_money(payment.get("total_payable")),
 
     })
 
@@ -2529,7 +2370,7 @@ def mark_paid(payment_id):
     "/fee-payments/mark-all-paid",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def mark_all_paid():
 
     db = get_firestore_db()
@@ -2599,10 +2440,7 @@ def mark_all_paid():
         if not is_doc_in_portfolio(payment):
             continue
 
-        current_status = payment.get(
-            "status",
-            "UNPAID"
-        )
+        current_status = str(payment.get("status", "UNPAID")).upper()
 
         # Already paid — leave unchanged
         if current_status == "PAID":
@@ -2647,11 +2485,7 @@ def mark_all_paid():
         # Mark payment as paid
         # --------------------------------------------------
 
-        total_payable = float(
-            payment.get(
-                "total_payable"
-            ) or 0
-        )
+        total_payable = safe_money(payment.get("total_payable"))
 
         payment_doc.reference.update({
 
@@ -2682,7 +2516,7 @@ def mark_all_paid():
     "/fee-payments/mark-unpaid/<payment_id>",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def mark_unpaid(payment_id):
 
     db = get_firestore_db()
@@ -2732,7 +2566,7 @@ def mark_unpaid(payment_id):
     "/fee-payments/delete/<payment_id>",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def delete_fee_payment(payment_id):
 
     db = get_firestore_db()
@@ -2774,7 +2608,7 @@ def delete_fee_payment(payment_id):
     "/fee-payments/delete-all",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def delete_all_fee_payments():
 
     payment_docs = get_portfolio_docs(
@@ -2797,7 +2631,7 @@ def delete_all_fee_payments():
 # ==========================================================
 
 @app.route("/teachers")
-@login_required
+@admin_required
 def teachers():
 
     docs = get_portfolio_docs(
@@ -2837,7 +2671,7 @@ def teachers():
     "/teachers/add",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def add_teacher():
 
     if request.method == "POST":
@@ -2866,18 +2700,12 @@ def add_teacher():
             "salary"
         ) or "0"
 
+        if not teacher_name.strip():
+            return "Faculty name is required.", 400
         try:
-
-            salary = float(
-                salary
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            salary = 0.0
+            salary = parse_nonnegative_money(salary)
+        except ValueError as exc:
+            return str(exc), 400
 
         db = get_firestore_db()
 
@@ -2914,41 +2742,48 @@ def add_teacher():
 
                     pass
 
-        next_serial = (
-            max(
-                serials,
-                default=len(docs)
-            ) + 1
-        )
-
-        db.collection(
-            "teachers"
-        ).add({
-
+        credentials = generate_iesc_credentials(db)
+        next_serial = int(credentials["iesc_id"].split("-", 1)[1])
+        teacher_ref = db.collection("teachers").document()
+        user_ref = db.collection("users").document()
+        batch = db.batch()
+        batch.set(teacher_ref, {
             "portfolio_id": pid,
-
             "serial_id": next_serial,
-
-            "teacher_name":
-                teacher_name,
-
-            "phone":
-                phone,
-
-            "allotted_class":
-                allotted_class,
-
-            "allotted_subjects":
-                allotted_subjects,
-
-            "salary":
-                salary,
-
+            "iesc_id": credentials["iesc_id"],
+            "teacher_name": teacher_name,
+            "name": teacher_name,
+            "phone": phone,
+            "allotted_class": allotted_class,
+            "allotted_subjects": allotted_subjects,
+            "salary": salary,
+            "created_at": date.today().isoformat(),
         })
+        batch.set(user_ref, {
+            "iesc_id": credentials["iesc_id"],
+            "username": credentials["username"],
+            "password": credentials["password_hash"],
+            "password_encrypted": encrypt_iesc_password(credentials["password"], app.secret_key),
+            "role": "staff",
+            "name": teacher_name,
+            "allotted_class": allotted_class,
+            "allotted_subjects": allotted_subjects,
+            "teacher_id": teacher_ref.id,
+            "portfolio_id": pid,
+            "school_name": session.get("school_name", "Irshad Educational Academy"),
+            "is_active": True,
+            "created_by": session.get("username", "admin"),
+            "created_at": date.today().isoformat(),
+        })
+        batch.commit()
 
-        return redirect(
-            url_for("teachers")
-        )
+        response = app.make_response(render_template(
+            "add_teacher.html",
+            credentials=credentials,
+            created=True
+        ))
+        response.headers["Cache-Control"] = "no-store, private"
+        return response
 
     return render_template(
         "add_teacher.html"
@@ -2959,7 +2794,7 @@ def add_teacher():
     "/teachers/update/<teacher_id>",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def update_teacher(teacher_id):
 
     db = get_firestore_db()
@@ -3014,18 +2849,12 @@ def update_teacher(teacher_id):
             "salary"
         ) or "0"
 
+        if not teacher_name.strip():
+            return "Faculty name is required.", 400
         try:
-
-            salary = float(
-                salary
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            salary = 0.0
+            salary = parse_nonnegative_money(salary)
+        except ValueError as exc:
+            return str(exc), 400
 
         ref.update({
 
@@ -3046,6 +2875,11 @@ def update_teacher(teacher_id):
 
         })
 
+        for user_doc in get_portfolio_docs("users"):
+            user_data = user_doc.to_dict() or {}
+            if user_data.get("teacher_id") == teacher_id:
+                user_doc.reference.update({"name": teacher_name})
+
         return redirect(
             url_for("teachers")
         )
@@ -3060,7 +2894,7 @@ def update_teacher(teacher_id):
     "/teachers/delete/<teacher_id>",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def delete_teacher(teacher_id):
 
     db = get_firestore_db()
@@ -3091,6 +2925,9 @@ def delete_teacher(teacher_id):
     for allocation in get_portfolio_docs("class_teachers"):
         if (allocation.to_dict() or {}).get("teacher_id") == teacher_id:
             allocation.reference.delete()
+    for class_doc in get_portfolio_docs("classes"):
+        if (class_doc.to_dict() or {}).get("teacher_id") == teacher_id:
+            class_doc.reference.update({"teacher_id": "", "teacher_name": ""})
 
     ref.delete()
 
@@ -3100,7 +2937,7 @@ def delete_teacher(teacher_id):
 
 
 @app.route("/teachers/delete-all", methods=["POST"])
-@login_required
+@admin_required
 def delete_all_teachers():
 
     db = get_firestore_db()
@@ -3116,6 +2953,9 @@ def delete_all_teachers():
         for allocation in get_portfolio_docs("class_teachers"):
             if (allocation.to_dict() or {}).get("teacher_id") in teacher_ids:
                 allocation.reference.delete()
+        for class_doc in get_portfolio_docs("classes"):
+            if (class_doc.to_dict() or {}).get("teacher_id") in teacher_ids:
+                class_doc.reference.update({"teacher_id": "", "teacher_name": ""})
 
     for teacher_doc in docs:
         teacher_doc.reference.delete()
@@ -3124,7 +2964,7 @@ def delete_all_teachers():
 
 
 @app.route("/expenses/delete-all", methods=["POST"])
-@login_required
+@admin_required
 def delete_all_expenses():
 
     for expense_doc in get_portfolio_docs("expenses"):
@@ -3138,7 +2978,7 @@ def delete_all_expenses():
 # ==========================================================
 
 @app.route("/expenses")
-@login_required
+@admin_required
 def expenses():
 
     docs = get_portfolio_docs(
@@ -3161,20 +3001,13 @@ def expenses():
 
     expense_list.sort(
         key=lambda e:
-            e.get(
-                "expense_date",
-                ""
-            ),
+            str(e.get("expense_date") or e.get("date") or ""),
         reverse=True
     )
 
     total_expenses_sum = sum(
 
-        float(
-            e.get(
-                "amount"
-            ) or 0
-        )
+        safe_money(e.get("amount"))
 
         for e in expense_list
 
@@ -3196,7 +3029,7 @@ def expenses():
     "/expenses/add",
     methods=["GET", "POST"]
 )
-@login_required
+@admin_required
 def add_expense():
 
     if request.method == "POST":
@@ -3219,18 +3052,16 @@ def add_expense():
             "expense_date"
         ) or date.today().isoformat()
 
+        if not category.strip():
+            return "Expense category is required.", 400
         try:
-
-            amount = float(
-                amount
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            amount = 0.0
+            amount = parse_nonnegative_money(amount)
+        except ValueError as exc:
+            return str(exc), 400
+        try:
+            expense_date = date.fromisoformat(expense_date).isoformat()
+        except (ValueError, TypeError):
+            return "Enter a valid expense date.", 400
 
         db = get_firestore_db()
 
@@ -3315,7 +3146,7 @@ def add_expense():
     "/expenses/delete/<expense_id>",
     methods=["POST"]
 )
-@login_required
+@admin_required
 def delete_expense(expense_id):
 
     db = get_firestore_db()
@@ -3371,6 +3202,4 @@ import backup  # noqa: F401
 
 if __name__ == "__main__":
 
-    app.run(
-        debug=True
-    )
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1")

@@ -130,8 +130,10 @@
   }
   add();
   setupMobileNav();
-  if(document.readyState==="complete")hide();
-  else window.addEventListener("load",hide,{once:true});
+  // This script is deferred, so the document is already parsed. Hide the
+  // transition layer now instead of waiting for every image/font to finish;
+  // a slow asset must never block dropdowns or form controls.
+  hide();
   window.addEventListener("pageshow",hide);
 
   // Warm likely next pages while the user is hovering/touching a navigation link.

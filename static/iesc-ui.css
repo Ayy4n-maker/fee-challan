@@ -73,3 +73,24 @@ table tbody tr{animation:none!important}
 @media(prefers-reduced-motion:reduce){
   ::view-transition-old(root),::view-transition-new(root){animation:none!important}
 }
+
+
+/* Native, fully interactive form controls across IESC management screens */
+.iesc-form select,
+.iesc-table select{
+  position:relative;
+  z-index:1;
+  display:block;
+  min-height:42px;
+  width:100%;
+  max-width:100%;
+  color:#172554;
+  background-color:#fff;
+  pointer-events:auto;
+  appearance:auto;
+  -webkit-appearance:menulist;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+.iesc-form select:disabled,
+.iesc-table select:disabled{cursor:not-allowed;opacity:.65}

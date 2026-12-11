@@ -14,12 +14,14 @@ The Firestore client is lazily initialized (only once per process).
 
 import os
 import json
+import threading
 
 import firebase_admin
 from firebase_admin import credentials, firestore
 
 
 _db = None
+_init_lock = threading.Lock()
 
 
 class _FeePaymentsCollectionWrapper:
@@ -50,7 +52,7 @@ class _FeePaymentsCollectionWrapper:
                         try:
                             serial = int(serial)
                             data["student_display_id"] = "%03d" % serial
-                        except (ValueError, TypeError):
+                        except (ValueError, TypeError, OverflowError):
                             pass
             except Exception as exc:
                 print(f"Error setting fee payment student display ID: {exc}")
@@ -127,7 +129,7 @@ class _FeePaymentsCollectionWrapper:
 
                 try:
                     student_serial = int(student_data.get("serial_id"))
-                except (ValueError, TypeError):
+                except (ValueError, TypeError, OverflowError):
                     continue
 
                 if student_serial == serial:
@@ -181,40 +183,48 @@ class _FirestoreClientWrapper:
 
 
 def get_firestore_db():
-    """Return a singleton Firestore client."""
-
+    """Return a thread-safe singleton Firestore client."""
     global _db
 
-    if _db is None:
+    if _db is not None:
+        return _db
 
-        if not firebase_admin._apps:
+    with _init_lock:
+        if _db is not None:
+            return _db
 
-            # ----------------------------------------------------------
-            # Try env variable first (production / Vercel)
-            # ----------------------------------------------------------
-            creds_json = os.environ.get("FIREBASE_CREDENTIALS_JSON")
+        try:
+            firebase_admin.get_app()
+        except ValueError:
+            creds_json = os.environ.get("FIREBASE_CREDENTIALS_JSON", "").strip()
 
             if creds_json:
+                try:
+                    cred_dict = json.loads(creds_json)
+                except json.JSONDecodeError as exc:
+                    raise RuntimeError(
+                        "FIREBASE_CREDENTIALS_JSON must contain the complete, valid service-account JSON."
+                    ) from exc
 
-                cred_dict = json.loads(creds_json)
+                if not isinstance(cred_dict, dict) or not cred_dict.get("private_key") or not cred_dict.get("client_email"):
+                    raise RuntimeError(
+                        "FIREBASE_CREDENTIALS_JSON is missing required service-account fields."
+                    )
                 cred = credentials.Certificate(cred_dict)
-
             else:
-
-                # -------------------------------------------------------
-                # Fall back to local file (development)
-                # -------------------------------------------------------
                 base_dir = os.path.dirname(os.path.abspath(__file__))
                 key_path = os.path.join(base_dir, "serviceAccountKey.json")
                 if not os.path.exists(key_path):
                     alt_path = os.path.join(base_dir, "serviceAccountKey.json.json")
                     if os.path.exists(alt_path):
                         key_path = alt_path
-
+                if not os.path.exists(key_path):
+                    raise RuntimeError(
+                        "Firebase credentials are not configured. Set FIREBASE_CREDENTIALS_JSON or provide serviceAccountKey.json for local development."
+                    )
                 cred = credentials.Certificate(key_path)
 
             firebase_admin.initialize_app(cred)
 
         _db = _FirestoreClientWrapper(firestore.client())
-
-    return _db
+        return _db
