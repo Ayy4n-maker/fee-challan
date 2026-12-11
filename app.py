@@ -1723,60 +1723,29 @@ def generate_challan(student_id):
                 existing_doc
             )
 
-            if existing.get("status") == "PAID":
-
+            if str(existing.get("status", "")).upper() == "PAID":
+                existing_other_fee, annual_fee, stationery_fee = fee_breakdown(existing)
+                try:
+                    paid_challan_date = date.fromisoformat(str(existing.get("challan_date", ""))).strftime("%d-%m-%Y")
+                except (ValueError, TypeError):
+                    paid_challan_date = challan_date.strftime("%d-%m-%Y")
+                try:
+                    paid_due_date = date.fromisoformat(str(existing.get("due_date", ""))).strftime("%d-%m-%Y")
+                except (ValueError, TypeError):
+                    paid_due_date = due_date.strftime("%d-%m-%Y")
                 return render_template(
-
                     "generate_challan.html",
-
                     student=student,
-
-                    challan_date=(
-                        date.fromisoformat(
-                            existing[
-                                "challan_date"
-                            ]
-                        ).strftime(
-                            "%d-%m-%Y"
-                        )
-                    ),
-
-                    due_date=(
-                        date.fromisoformat(
-                            existing[
-                                "due_date"
-                            ]
-                        ).strftime(
-                            "%d-%m-%Y"
-                        )
-                    ),
-
+                    challan_date=paid_challan_date,
+                    due_date=paid_due_date,
                     fee_month=fee_month,
-
-                    tuition_fee=existing.get(
-                        "tuition_fee",
-                        0
-                    ),
-
-                    other_fee=existing.get(
-                        "other_fee",
-                        0
-                    ),
-
-                    late_fee=existing.get(
-                        "late_fee",
-                        0
-                    ),
-
-                    discount=existing.get(
-                        "discount",
-                        0
-                    ),
-
-                    total_payable=existing.get(
-                        "total_payable",
-                        0
-                    )
+                    tuition_fee=safe_money(existing.get("tuition_fee")),
+                    other_fee=existing_other_fee,
+                    annual_fee=annual_fee,
+                    stationery_fee=stationery_fee,
+                    late_fee=safe_money(existing.get("late_fee")),
+                    discount=safe_money(existing.get("discount")),
+                    total_payable=safe_money(existing.get("total_payable"))
                 )
 
             existing_doc.reference.update({
@@ -1792,6 +1761,15 @@ def generate_challan(student_id):
 
                 "other_fee":
                     other_fee,
+
+                "annual_fee":
+                    annual_fee,
+
+                "stationery_fee":
+                    stationery_fee,
+
+                "fee_breakdown_version":
+                    2,
 
                 "late_fee":
                     late_fee,
@@ -1855,6 +1833,15 @@ def generate_challan(student_id):
                 "other_fee":
                     other_fee,
 
+                "annual_fee":
+                    annual_fee,
+
+                "stationery_fee":
+                    stationery_fee,
+
+                "fee_breakdown_version":
+                    2,
+
                 "late_fee":
                     late_fee,
 
@@ -1896,6 +1883,10 @@ def generate_challan(student_id):
             tuition_fee=tuition_fee,
 
             other_fee=other_fee,
+
+            annual_fee=annual_fee,
+
+            stationery_fee=stationery_fee,
 
             late_fee=late_fee,
 
