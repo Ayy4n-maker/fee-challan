@@ -827,41 +827,28 @@ def register():
             f"port_{uuid.uuid4().hex[:10]}"
         )
 
-        db.collection("users").add({
-
+        batch = db.batch()
+        admin_ref = db.collection("users").document()
+        staff_ref = db.collection("users").document()
+        batch.set(admin_ref, {
             "username": admin_username,
-
-            "password": generate_password_hash(
-                admin_password
-            ),
-
+            "password": generate_password_hash(admin_password),
             "role": "admin",
-
             "portfolio_id": portfolio_id,
-
             "school_name": school_name,
-
+            "is_active": True,
             "created_at": date.today().isoformat(),
-
         })
-
-        db.collection("users").add({
-
+        batch.set(staff_ref, {
             "username": staff_username,
-
-            "password": generate_password_hash(
-                staff_password
-            ),
-
+            "password": generate_password_hash(staff_password),
             "role": "staff",
-
             "portfolio_id": portfolio_id,
-
             "school_name": school_name,
-
+            "is_active": True,
             "created_at": date.today().isoformat(),
-
         })
+        batch.commit()
 
         session.clear()
 
