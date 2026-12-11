@@ -362,7 +362,17 @@ def student_fees():
     student = _student_record() or {}
     rows = _docs("fee_payments")
     if student.get("id"):
-        rows = [d for d in rows if d.get("student_id") == student.get("id") or str(d.get("student_display_id","")).zfill(3) == str(student.get("display_id","")).zfill(3)]
+        student_display_id = str(student.get("display_id") or "").strip()
+        rows = [
+            d for d in rows
+            if d.get("student_id") == student.get("id")
+            or (
+                not d.get("student_id")
+                and bool(student_display_id)
+                and str(d.get("student_display_id") or "").strip().zfill(3)
+                == student_display_id.zfill(3)
+            )
+        ]
     return render_template("student_section.html", section_title="Fee Status", description="Your existing IESC fee records are now available inside the LMS.", rows=rows, collection="fee_payments", student=student)
 
 @lms_bp.route("/student/profile")
