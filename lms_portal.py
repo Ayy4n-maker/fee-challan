@@ -654,7 +654,7 @@ def lms_accounts():
         email = request.form.get("email", "").strip().lower()
         class_name = request.form.get("class_name", "").strip()
         class_id = request.form.get("class_id", "").strip()
-        if role not in ("admin", "staff", "student"):
+        if role not in ("staff", "student"):
             error = "Choose a valid account type."
         elif not name or not username or not password:
             error = "Name, username/email and password are required."
