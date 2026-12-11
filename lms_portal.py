@@ -253,6 +253,7 @@ def student_login():
                     if ok:
                         u["id"] = doc.id
                         session.clear()
+                        session.permanent = True
                         session["student_logged_in"] = True
                         session["student_user"] = u
                         session["display_name"] = u.get("name", u.get("username", username))
