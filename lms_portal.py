@@ -236,7 +236,7 @@ def student_login():
             users = db.collection("users").where("username","==",username).get()
             for doc in users:
                 u = doc.to_dict() or {}
-                if u.get("role") != "student" or not _in_portfolio(u):
+                if u.get("role") != "student" or u.get("is_active") is False:
                     continue
                 if u.get("username","").strip().lower() == username:
                     stored = u.get("password","")
@@ -375,8 +375,8 @@ def student_account(student_id):
         current_account_id = users[0].id if users else None
         for udoc in existing:
             udata = udoc.to_dict() or {}
-            if _in_portfolio(udata) and udoc.id != current_account_id:
-                return render_template("student_account.html", student=student, display_id=display_id, error="That username is already in use.")
+            if udoc.id != current_account_id:
+                return render_template("student_account.html", student=student, display_id=display_id, error="That username is already in use across IESC accounts.")
         account = {"username":username,"password":generate_password_hash(password),"role":"student","student_id":student_id,"portfolio_id":student.get("portfolio_id",_portfolio_id()),"school_name":session.get("school_name","Irshad Educational Academy"),"is_active":True,"updated_at":date.today().isoformat()}
         if users: users[0].reference.update(account)
         else: db.collection("users").add(account)
@@ -622,8 +622,8 @@ def lms_accounts():
             error = "Name, username/email and password are required."
         else:
             matches = db.collection("users").where("username", "==", username).get()
-            if any(_in_portfolio(d.to_dict() or {}) for d in matches):
-                error = "That username/email is already in use."
+            if matches:
+                error = "That username/email is already in use across IESC accounts."
             else:
                 account = {
                     "username": username,
