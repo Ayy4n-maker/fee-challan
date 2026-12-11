@@ -415,6 +415,63 @@ class FinanceAndAccessTests(unittest.TestCase):
         with client.session_transaction() as session:
             self.assertNotIn("password", session["parent_user"])
 
+    def test_parent_password_hash_is_not_rendered_in_admin_parent_table(self):
+        stored_hash = generate_password_hash("parent-secret")
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["portfolio_id"] = "default_portfolio"
+        with patch("lms_plus._docs", return_value=[{
+            "id": "parent1",
+            "username": "parent1",
+            "parent_name": "Parent One",
+            "password": stored_hash,
+            "student_id": "student1",
+        }]):
+            response = client.get("/lms-plus/parents")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(stored_hash.encode(), response.data)
+        self.assertIn(b"Parent One", response.data)
+
+    def test_parent_password_hash_is_not_written_to_audit_detail(self):
+        from unittest.mock import patch
+
+        class EmptyCollection:
+            def get(self):
+                return []
+
+        class FakeDB:
+            def collection(self, _name):
+                return EmptyCollection()
+
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["portfolio_id"] = "default_portfolio"
+            session["username"] = "admin1"
+        captured = {}
+        def capture_audit(action, target="", detail=""):
+            captured["detail"] = detail
+        with patch("lms_plus._docs", side_effect=lambda name: [{
+            "id": "student1", "student_name": "Student One", "portfolio_id": "default_portfolio"
+        }] if name == "students" else []), \
+             patch("lms_plus.get_firestore_db", return_value=FakeDB()), \
+             patch("lms_plus._add"), \
+             patch("lms_plus._audit", side_effect=capture_audit):
+            response = client.post(
+                "/lms-plus/parents/save",
+                data={
+                    "parent_name": "Parent One",
+                    "username": "parent1",
+                    "student_id": "student1",
+                    "password": "parent-secret",
+                },
+                headers={"Origin": "http://localhost"},
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(captured["detail"], "Created parents record")
+        self.assertNotIn("parent-secret", captured["detail"])
+
 
 if __name__ == "__main__":
     unittest.main()
