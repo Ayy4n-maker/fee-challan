@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from firebase_config import get_firestore_db
-from account_utils import generate_iesc_credentials
+from account_utils import generate_iesc_credentials, encrypt_iesc_password
 
 
 app = Flask(__name__)
@@ -111,7 +111,7 @@ def doc_to_dict(doc, default_index=1):
         serial = default_index
 
     d["serial_id"] = serial
-    d["display_id"] = "%03d" % serial
+    d["display_id"] = "IESC-%04d" % serial
 
     return d
 
@@ -1256,22 +1256,15 @@ def add_student():
 
                     pass
 
-        next_serial = (
-            max(
-                serials,
-                default=len(
-                    portfolio_students_docs
-                )
-            ) + 1
-        )
-
         credentials = generate_iesc_credentials(db)
+        next_serial = int(credentials["iesc_id"].split("-", 1)[1])
         student_ref = db.collection("students").document()
         user_ref = db.collection("users").document()
         batch = db.batch()
         batch.set(student_ref, {
             "portfolio_id": pid,
             "serial_id": next_serial,
+            "iesc_id": credentials["iesc_id"],
             "student_name": student_name,
             "roll_no": roll_no,
             "father_name": father_name,
@@ -1288,8 +1281,10 @@ def add_student():
             "created_at": date.today().isoformat(),
         })
         batch.set(user_ref, {
+            "iesc_id": credentials["iesc_id"],
             "username": credentials["username"],
             "password": credentials["password_hash"],
+            "password_encrypted": encrypt_iesc_password(credentials["password"], app.secret_key),
             "role": "student",
             "name": student_name,
             "student_id": student_ref.id,
@@ -2745,20 +2740,15 @@ def add_teacher():
 
                     pass
 
-        next_serial = (
-            max(
-                serials,
-                default=len(docs)
-            ) + 1
-        )
-
         credentials = generate_iesc_credentials(db)
+        next_serial = int(credentials["iesc_id"].split("-", 1)[1])
         teacher_ref = db.collection("teachers").document()
         user_ref = db.collection("users").document()
         batch = db.batch()
         batch.set(teacher_ref, {
             "portfolio_id": pid,
             "serial_id": next_serial,
+            "iesc_id": credentials["iesc_id"],
             "teacher_name": teacher_name,
             "name": teacher_name,
             "phone": phone,
@@ -2768,8 +2758,10 @@ def add_teacher():
             "created_at": date.today().isoformat(),
         })
         batch.set(user_ref, {
+            "iesc_id": credentials["iesc_id"],
             "username": credentials["username"],
             "password": credentials["password_hash"],
+            "password_encrypted": encrypt_iesc_password(credentials["password"], app.secret_key),
             "role": "staff",
             "name": teacher_name,
             "teacher_id": teacher_ref.id,
