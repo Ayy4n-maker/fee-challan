@@ -128,6 +128,7 @@ class FinanceAndAccessTests(unittest.TestCase):
 
         class StudentDocument:
             exists = True
+            id = "student-test"
             def to_dict(self):
                 return {
                     "portfolio_id": "default_portfolio",
