@@ -25,7 +25,7 @@
 
 {% if mode=="login" %}
 <div class="iesc-card iesc-panel" style="max-width:460px"><div class="iesc-panel-head"><div><h2>Parent Portal</h2><p>Sign in with an account created by school administration.</p></div></div>{% if error %}<div class="iesc-empty">{{error}}</div>{% endif %}
-<form method="post" class="plus-form"><label>Username<input name="username" required></label><label>Password<input name="password" type="password" required></label><div class="full"><button type="submit">Sign in</button></div></form></div>
+<form method="post" class="plus-form"><label>Username<input name="username" required></label><label>Password<input name="password" type="password" required minlength="8" maxlength="128"></label><div class="full"><button type="submit">Sign in</button></div></form></div>
 
 {% elif mode=="parent" %}
 <div class="iesc-grid"><div class="iesc-card iesc-stat"><div class="icon">🎓</div><div class="label">Student</div><div class="value">{{student.get('student_name','Student')}}</div><div class="hint">{{student.get('class_name','—')}}</div></div><div class="iesc-card iesc-stat"><div class="icon">📅</div><div class="label">Attendance Records</div><div class="value">{{attendance|length}}</div><div class="hint">Linked student records</div></div><div class="iesc-card iesc-stat"><div class="icon">📊</div><div class="label">Results</div><div class="value">{{rows|length}}</div><div class="hint">Published records</div></div></div>
