@@ -321,6 +321,18 @@ def _protect_unsafe_requests():
     return None
 
 
+@app.after_request
+def _apply_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    if any(session.get(key) is True for key in (
+        "admin_logged_in", "staff_logged_in", "student_logged_in", "parent_logged_in"
+    )):
+        response.headers["Cache-Control"] = "no-store, private"
+    return response
+
+
 @app.before_request
 def _refresh_authenticated_session():
     if any(session.get(key) is True for key in (
