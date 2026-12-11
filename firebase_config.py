@@ -52,7 +52,7 @@ class _FeePaymentsCollectionWrapper:
                         try:
                             serial = int(serial)
                             data["student_display_id"] = "%03d" % serial
-                        except (ValueError, TypeError):
+                        except (ValueError, TypeError, OverflowError):
                             pass
             except Exception as exc:
                 print(f"Error setting fee payment student display ID: {exc}")
@@ -129,7 +129,7 @@ class _FeePaymentsCollectionWrapper:
 
                 try:
                     student_serial = int(student_data.get("serial_id"))
-                except (ValueError, TypeError):
+                except (ValueError, TypeError, OverflowError):
                     continue
 
                 if student_serial == serial:
