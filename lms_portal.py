@@ -4,7 +4,7 @@ import math
 from urllib.parse import urlparse
 from werkzeug.security import generate_password_hash
 from firebase_config import get_firestore_db
-from account_utils import generate_iesc_credentials
+from account_utils import generate_iesc_credentials, generate_iesc_password
 
 # LMS is deliberately separated from the legacy fee routes so the existing
 # challan/payment workflow remains intact while new learning features grow.
@@ -719,6 +719,48 @@ def lms_accounts():
                 ):
                     doc.reference.delete()
             return redirect(url_for("lms.lms_accounts"))
+
+        if action == "reset_password":
+            account_id = request.form.get("account_id", "").strip()
+            account_ref = db.collection("users").document(account_id)
+            account_doc = account_ref.get() if account_id else None
+            account_data = (account_doc.to_dict() or {}) if account_doc and account_doc.exists else {}
+            if not account_doc or not account_doc.exists or not _in_portfolio(account_data) or account_data.get("role") not in {"staff", "student"}:
+                error = "Account not found or not eligible for password reset."
+            else:
+                new_password = generate_iesc_password()
+                account_ref.update({
+                    "password": generate_password_hash(new_password),
+                    "password_updated_at": date.today().isoformat(),
+                })
+                created_credentials = {
+                    "username": account_data.get("username", ""),
+                    "password": new_password,
+                    "role": account_data.get("role", ""),
+                }
+
+            users = []
+            for doc in _docs("users"):
+                row = doc.to_dict() or {}
+                row["id"] = doc.id
+                users.append(row)
+            users.sort(key=lambda row: (str(row.get("role") or ""), str(row.get("name") or row.get("username") or "").lower()))
+            classes = []
+            for doc in _docs("classes"):
+                row = doc.to_dict() or {}
+                row["id"] = doc.id
+                classes.append(row)
+            classes.sort(key=lambda row: str(row.get("class_name", "")).lower())
+            response = make_response(render_template(
+                "lms_accounts.html",
+                users=users,
+                classes=classes,
+                error=error,
+                created=False,
+                created_credentials=created_credentials,
+            ))
+            response.headers["Cache-Control"] = "no-store, private"
+            return response
 
         role = request.form.get("role", "").strip().lower()
         name = request.form.get("full_name", "").strip()
