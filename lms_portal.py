@@ -625,7 +625,7 @@ def lms_manage(collection):
         else:
             record = {
                 "title": title,
-                "subject": request.form.get("subject", "").strip(),
+                "subject": selected_subject,
                 "student_id": selected_student_id,
                 "class_id": selected_class_id,
                 "class_name": request.form.get("class_name", "").strip(),
