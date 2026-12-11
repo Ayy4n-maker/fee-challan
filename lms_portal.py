@@ -1036,7 +1036,7 @@ def lms_performance():
         item["count"] += 1
         try:
             marks, maximum = float(record.get("marks")), float(record.get("max_marks"))
-            if maximum > 0:
+            if math.isfinite(marks) and math.isfinite(maximum) and maximum > 0 and 0 <= marks <= maximum:
                 item["percentages"].append((marks / maximum) * 100)
         except (TypeError, ValueError):
             pass
