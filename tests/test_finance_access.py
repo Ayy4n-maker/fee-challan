@@ -385,6 +385,19 @@ class FinanceAndAccessTests(unittest.TestCase):
                 get_user_by_credentials("bootstrap-admin", "bootstrap-secret", "admin")
             )
 
+    def test_legacy_active_sessions_are_cleaned_of_password_hashes(self):
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["student_logged_in"] = True
+            session["student_user"] = {"student_id": "student1", "password": "old-hash"}
+            session["parent_logged_in"] = True
+            session["parent_user"] = {"student_id": "student1", "password": "old-hash"}
+        response = client.get("/")
+        self.assertEqual(response.status_code, 200)
+        with client.session_transaction() as session:
+            self.assertNotIn("password", session["student_user"])
+            self.assertNotIn("password", session["parent_user"])
+
     def test_student_session_does_not_store_password_hash(self):
         class FakeDoc:
             id = "student-user-1"
