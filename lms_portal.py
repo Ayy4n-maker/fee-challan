@@ -409,7 +409,11 @@ def student_account(student_id):
         if users: users[0].reference.update(account)
         else: db.collection("users").add(account)
         return redirect(url_for("admin"))
-    existing = db.collection("users").where("student_id","==",student_id).get()
+    existing = [
+        user_doc for user_doc in db.collection("users").where("student_id","==",student_id).get()
+        if _in_portfolio(user_doc.to_dict() or {})
+        and (user_doc.to_dict() or {}).get("role") == "student"
+    ]
     current_username = (existing[0].to_dict() or {}).get("username","") if existing else ""
     return render_template("student_account.html", student=student, display_id=display_id, current_username=current_username)
 
