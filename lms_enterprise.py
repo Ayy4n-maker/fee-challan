@@ -216,8 +216,25 @@ def permissions():
 @enterprise_bp.route("/lms-enterprise/permissions/save",methods=["POST"])
 def permission_save():
     if not admin(): return "Permission denied",403
-    uid=request.form.get("user_id",""); ref=db().collection("users").document(uid); d=ref.get()
-    if d.exists and (d.to_dict() or {}).get("portfolio_id") in (None,"",pid()): ref.update({"role":request.form.get("role","staff"),"permissions":[x.strip() for x in request.form.get("permissions","").split(",") if x.strip()]}); audit("permission_change","users",uid)
+    uid=request.form.get("user_id","").strip()
+    ref=db().collection("users").document(uid)
+    d=ref.get()
+    if d.exists:
+        row=d.to_dict() or {}
+        if row.get("portfolio_id") not in (None,"",pid()):
+            return "User not found in this portfolio.",404
+        new_role=request.form.get("role","staff").strip().lower()
+        if new_role not in {"admin","staff","student"}:
+            return "Invalid role.",400
+        if new_role == "admin" and row.get("role") != "admin":
+            return "New Admin accounts must be created through the approved account setup process.",403
+        if row.get("username") == session.get("username") and new_role != "admin":
+            return "You cannot remove your own Admin access.",403
+        ref.update({
+            "role":new_role,
+            "permissions":[x.strip() for x in request.form.get("permissions","").split(",") if x.strip()]
+        })
+        audit("permission_change","users",uid)
     return redirect(url_for("lms_enterprise.permissions"))
 
 @enterprise_bp.route("/lms-enterprise/validation")
