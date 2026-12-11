@@ -470,7 +470,10 @@ def grade_submission(submission_id):
             maximum = (assignment_doc.to_dict() or {}).get("max_marks")
             if maximum not in (None, ""):
                 try:
-                    if marks > float(maximum):
+                    maximum_value = float(maximum)
+                    if not math.isfinite(maximum_value) or maximum_value <= 0:
+                        raise ValueError
+                    if marks > maximum_value:
                         return "Marks cannot exceed the assignment maximum.", 400
                 except (TypeError, ValueError, OverflowError):
                     return "The assignment maximum marks are invalid. Correct the assignment first.", 400
