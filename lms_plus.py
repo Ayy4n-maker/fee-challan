@@ -359,6 +359,10 @@ def save(feature):
             return "You can only manage your assigned classes.", 403
         if data.get("student_id") and data["student_id"] not in assigned_students:
             return "You can only manage students in your assigned classes.", 403
+        if data.get("student_id") and data.get("class_id"):
+            student_row = next((row for row in _docs("students") if row.get("id") == data["student_id"]), {})
+            if student_row.get("class_id") != data["class_id"]:
+                return "The selected student does not belong to that class.", 403
         if feature == "messages":
             allowed_recipients = {str(x).lower() for x in assigned_students}
             allowed_recipients.add(str(session.get("username", "")).lower())
