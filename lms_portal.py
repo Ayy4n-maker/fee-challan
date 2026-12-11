@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, request, redirect, url_for, session, g
 from datetime import date
+from urllib.parse import urlparse
 from werkzeug.security import generate_password_hash
 from firebase_config import get_firestore_db
 
@@ -496,8 +497,10 @@ def lms_manage(collection):
         selected_student_id = request.form.get("student_id", "").strip()
         file_url = request.form.get("file_url", "").strip()
 
-        if file_url and not file_url.lower().startswith(("https://", "http://")):
-            error = "Resource links must begin with http:// or https://."
+        if file_url:
+            parsed_file_url = urlparse(file_url)
+            if parsed_file_url.scheme not in ("http", "https") or not parsed_file_url.netloc:
+                error = "Resource links must be valid http:// or https:// URLs."
 
         if is_staff and collection in ("materials", "announcements") and not selected_class_id and not error:
             error = "Choose one of your assigned classes for this record."
