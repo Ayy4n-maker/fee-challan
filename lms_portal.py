@@ -227,7 +227,7 @@ def faculty_classes():
 @lms_bp.route("/student-login", methods=["GET","POST"])
 def student_login():
     if request.method == "POST":
-        username = request.form.get("username","").strip().lower().lower()
+        username = request.form.get("username","").strip().lower()
         password = request.form.get("password","")
         db = get_firestore_db()
         try:
@@ -371,12 +371,20 @@ def student_account(student_id):
     serial = student.get("serial_id")
     display_id = "%03d" % int(serial) if str(serial).isdigit() else student_id[:8].upper()
     if request.method == "POST":
-        username = request.form.get("username","").strip()
+        username = request.form.get("username","").strip().lower()
         password = request.form.get("password","").strip()
         if not username or not password:
             return render_template("student_account.html", student=student, display_id=display_id, error="Username and password are required.")
+        if len(username) > 150 or len(password) < 8 or len(password) > 128:
+            return render_template("student_account.html", student=student, display_id=display_id, error="Use a username up to 150 characters and a password between 8 and 128 characters.")
         existing = db.collection("users").get()
-        users = db.collection("users").where("student_id","==",student_id).get()
+        users = [
+            user_doc for user_doc in db.collection("users").where("student_id","==",student_id).get()
+            if _in_portfolio(user_doc.to_dict() or {})
+            and (user_doc.to_dict() or {}).get("role") == "student"
+        ]
+        if len(users) > 1:
+            return "Multiple student accounts are linked to this record. Contact the system administrator.", 409
         current_account_id = users[0].id if users else None
         for udoc in existing:
             udata = udoc.to_dict() or {}
@@ -637,7 +645,7 @@ def lms_accounts():
                 ref = db.collection("users").document(account_id)
                 doc = ref.get()
                 row = (doc.to_dict() or {}) if doc.exists else {}
-                if doc.exists and _in_portfolio(row):
+                if doc.exists and _in_portfolio(row) and row.get("role") in {"staff", "student"}:
                     ref.delete()
             return redirect(url_for("lms.lms_accounts"))
 
@@ -645,7 +653,10 @@ def lms_accounts():
             current_username = str(session.get("username", "")).strip().lower()
             for doc in _docs("users"):
                 row = doc.to_dict() or {}
-                if str(row.get("username", "")).strip().lower() != current_username:
+                if (
+                    row.get("role") in {"staff", "student"}
+                    and str(row.get("username", "")).strip().lower() != current_username
+                ):
                     doc.reference.delete()
             return redirect(url_for("lms.lms_accounts"))
 
@@ -660,6 +671,8 @@ def lms_accounts():
             error = "Choose a valid account type."
         elif not name or not username or not password:
             error = "Name, username/email and password are required."
+        elif len(username) > 150 or len(password) < 8 or len(password) > 128:
+            error = "Use a username up to 150 characters and a password between 8 and 128 characters."
         else:
             matches = db.collection("users").get()
             if any(str((doc.to_dict() or {}).get("username", "")).strip().lower() == username for doc in matches):
