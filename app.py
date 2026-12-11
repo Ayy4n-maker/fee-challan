@@ -1418,18 +1418,7 @@ def update_student(student_id):
             ""
         )
 
-        try:
-
-            monthly_fee = float(
-                monthly_fee
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            monthly_fee = 0.0
+        monthly_fee = safe_money(monthly_fee)
 
         ref.update({
 
