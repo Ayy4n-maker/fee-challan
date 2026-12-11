@@ -1301,11 +1301,13 @@ def add_student():
         })
         batch.commit()
 
-        return render_template(
+        response = app.make_response(render_template(
             "add_student.html",
             credentials=credentials,
             created=True
-        )
+        ))
+        response.headers["Cache-Control"] = "no-store, private"
+        return response
 
     return render_template(
         "add_student.html"
@@ -2779,11 +2781,13 @@ def add_teacher():
         })
         batch.commit()
 
-        return render_template(
+        response = app.make_response(render_template(
             "add_teacher.html",
             credentials=credentials,
             created=True
-        )
+        ))
+        response.headers["Cache-Control"] = "no-store, private"
+        return response
 
     return render_template(
         "add_teacher.html"
