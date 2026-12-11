@@ -1709,7 +1709,8 @@ def generate_challan(student_id):
         if existing_doc and str(existing_data.get("status", "")).upper() != "PAID":
             _, annual_fee, stationery_fee = fee_breakdown(existing_data)
 
-        if discount > tuition_fee + other_fee + annual_fee + stationery_fee + late_fee:
+        existing_is_paid = bool(existing_doc and str(existing_data.get("status", "")).upper() == "PAID")
+        if not existing_is_paid and discount > tuition_fee + other_fee + annual_fee + stationery_fee + late_fee:
             return "Discount cannot exceed the total fee.", 400
 
         total_payable = max(
