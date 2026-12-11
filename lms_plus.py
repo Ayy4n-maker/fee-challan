@@ -364,6 +364,8 @@ def save(feature):
     if _staff():
         assigned_classes = _staff_class_ids()
         assigned_students = _staff_student_ids()
+        if feature in {"quizzes", "timetable"} and not data.get("class_id"):
+            return "Choose one of your assigned classes.", 400
         if data.get("class_id") and data["class_id"] not in assigned_classes:
             return "You can only manage your assigned classes.", 403
         if data.get("student_id") and data["student_id"] not in assigned_students:
@@ -389,6 +391,16 @@ def save(feature):
             audience = data.get("audience", "").strip().lower()
             if audience in {"", "all", "all students"} or audience not in allowed_audiences:
                 return "Faculty notifications must target an assigned class or student.", 403
+    if feature == "quizzes":
+        try:
+            total_marks = float(data.get("total_marks", "100"))
+            duration = int(data.get("duration_minutes", "30"))
+            if not math.isfinite(total_marks) or total_marks <= 0 or duration <= 0 or duration > 600:
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            return "Quiz marks and duration must be valid positive values.", 400
+        data["total_marks"] = total_marks
+        data["duration_minutes"] = duration
     _add(collection, data); _audit("create", collection, str(data))
     return redirect(url_for("lms_plus.feature", feature=feature))
 
