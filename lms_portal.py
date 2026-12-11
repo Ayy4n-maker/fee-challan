@@ -494,8 +494,12 @@ def lms_manage(collection):
         selected_class_id = request.form.get("class_id", "").strip()
         selected_subject = request.form.get("subject", "").strip()
         selected_student_id = request.form.get("student_id", "").strip()
+        file_url = request.form.get("file_url", "").strip()
 
-        if is_staff and collection in ("materials", "announcements") and not selected_class_id:
+        if file_url and not file_url.lower().startswith(("https://", "http://")):
+            error = "Resource links must begin with http:// or https://."
+
+        if is_staff and collection in ("materials", "announcements") and not selected_class_id and not error:
             error = "Choose one of your assigned classes for this record."
         if is_staff and selected_class_id and selected_class_id not in _staff_class_ids():
             error = "You can only create records for your assigned classes."
@@ -539,7 +543,7 @@ def lms_manage(collection):
                 "status": request.form.get("status", "Published").strip(),
                 "marks": request.form.get("marks", "").strip(),
                 "max_marks": request.form.get("max_marks", "").strip(),
-                "file_url": request.form.get("file_url", "").strip(),
+                "file_url": file_url,
                 "message": request.form.get("message", "").strip(),
                 "portfolio_id": _portfolio_id(),
                 "created_by": session.get("username", role),
