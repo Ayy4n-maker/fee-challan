@@ -575,7 +575,13 @@ def parent_login():
                 session.clear()
                 session.permanent = True
                 session["parent_logged_in"] = True
-                session["parent_user"] = p
+                session["parent_user"] = {
+                    "id": parent_doc.id,
+                    "parent_name": p.get("parent_name", p.get("username", uname)),
+                    "username": p.get("username", uname),
+                    "student_id": p.get("student_id", ""),
+                    "portfolio_id": p.get("portfolio_id", _pid()),
+                }
                 session["display_name"] = p.get("parent_name", p.get("username", uname))
                 session["username"] = p.get("username", uname)
                 session["portfolio_id"] = p.get("portfolio_id", _pid())
