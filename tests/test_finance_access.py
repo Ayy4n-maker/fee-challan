@@ -83,6 +83,20 @@ class FinanceAndAccessTests(unittest.TestCase):
         self.assertIsNone(score_percent({"marks": 120, "max_marks": 100}))
         self.assertIsNone(score_percent({"marks": "nan", "max_marks": 100}))
 
+    def test_faculty_cannot_create_parent_accounts_or_permissions(self):
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["staff_logged_in"] = True
+            session["username"] = "faculty1"
+            session["portfolio_id"] = "default_portfolio"
+        for feature in ("parents", "permissions"):
+            response = client.post(
+                f"/lms-plus/{feature}/save",
+                data={"username": "attempt", "password": "not-a-real-password"},
+                headers={"Origin": "http://localhost"},
+            )
+            self.assertEqual(response.status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()
