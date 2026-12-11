@@ -459,10 +459,21 @@ def grade_submission(submission_id):
         return "You can only grade submissions from your assigned classes.", 403
     try:
         marks = float(request.form.get("marks", "0"))
-        if marks < 0:
+        if not math.isfinite(marks) or marks < 0:
             raise ValueError
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return "Enter a valid non-negative mark.", 400
+    assignment_id = submission.get("assignment_id", "")
+    if assignment_id:
+        assignment_doc = get_firestore_db().collection("assignments").document(assignment_id).get()
+        if assignment_doc.exists and _in_portfolio(assignment_doc.to_dict() or {}):
+            maximum = (assignment_doc.to_dict() or {}).get("max_marks")
+            if maximum not in (None, ""):
+                try:
+                    if marks > float(maximum):
+                        return "Marks cannot exceed the assignment maximum.", 400
+                except (TypeError, ValueError, OverflowError):
+                    return "The assignment maximum marks are invalid. Correct the assignment first.", 400
     ref.update({"marks": marks, "feedback": request.form.get("feedback","").strip(), "status":"Graded", "graded_at":datetime.utcnow().isoformat()})
     _audit("grade", submission_id, request.form.get("marks","0"))
     return redirect(url_for("lms_plus.feature", feature="submissions"))
