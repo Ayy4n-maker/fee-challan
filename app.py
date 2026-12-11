@@ -1093,9 +1093,7 @@ def generate_challan_list():
                 int(
                     s.get("serial_id") or 0
                 ),
-                s.get(
-                    "student_name"
-                ) or ""
+                str(s.get("student_name") or "")
             )
         )
 
