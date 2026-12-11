@@ -169,6 +169,45 @@ def save_feature():
     if f not in maps:return redirect(url_for("lms_enterprise.home"))
     col,fields=maps[f]
     data={k:request.form.get(k,"").strip() for k in fields}
+
+    # Validate references for Admin and Faculty alike so records cannot point
+    # at missing or cross-portfolio classes/students.
+    if data.get("class_id"):
+        class_doc = db().collection("classes").document(data["class_id"]).get()
+        if not class_doc.exists or not in_portfolio(class_doc.to_dict() or {}):
+            return "Select a valid class in this portfolio.", 400
+    if data.get("student_id"):
+        student_doc = db().collection("students").document(data["student_id"]).get()
+        if not student_doc.exists or not in_portfolio(student_doc.to_dict() or {}):
+            return "Select a valid student in this portfolio.", 400
+        student_row = student_doc.to_dict() or {}
+        if data.get("class_id") and student_row.get("class_id") != data["class_id"]:
+            return "The selected student does not belong to that class.", 400
+
+    for date_field in ("event_date", "date", "due_date"):
+        if data.get(date_field):
+            try:
+                data[date_field] = datetime.fromisoformat(data[date_field]).date().isoformat()
+            except (TypeError, ValueError):
+                return "Enter valid dates.", 400
+
+    if f == "rooms":
+        try:
+            capacity = int(data.get("capacity", ""))
+            if capacity <= 0:
+                raise ValueError
+            data["capacity"] = capacity
+        except (TypeError, ValueError, OverflowError):
+            return "Room capacity must be a positive whole number.", 400
+    if f == "feedback" and data.get("rating"):
+        try:
+            rating = float(data["rating"])
+            if not math.isfinite(rating) or not 1 <= rating <= 5:
+                raise ValueError
+            data["rating"] = rating
+        except (TypeError, ValueError, OverflowError):
+            return "Feedback rating must be between 1 and 5.", 400
+
     if staff():
         if f in {"rooms", "substitution"}:
             return "Permission denied",403
