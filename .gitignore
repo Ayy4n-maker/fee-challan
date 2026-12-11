@@ -2,4 +2,17 @@ fee_system.db
 __pycache__/
 *.pyc
 .env
-serviceAccountKey*.json
+serviceAccountKey*.json
+
+# Local environment and credentials
+.env.*
+!.env.example
+serviceAccount*.json
+*firebase-adminsdk*.json
+*service-account*.json
+*.pem
+*.key
+*.sqlite
+*.sqlite3
+firebase-debug.log
+.firebase/
