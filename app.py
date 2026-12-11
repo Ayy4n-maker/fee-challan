@@ -1965,8 +1965,7 @@ def generate_all_challans():
             ValueError,
             TypeError
         ):
-
-            pass
+            return "Enter a valid challan issue date.", 400
 
         due_date_input = (
             request.form.get(
@@ -1988,11 +1987,10 @@ def generate_all_challans():
             ValueError,
             TypeError
         ):
+            return "Enter a valid challan due date.", 400
 
-            due_date = (
-                challan_date
-                + timedelta(days=10)
-            )
+        if due_date < challan_date:
+            return "Due date cannot be earlier than the challan issue date.", 400
 
         try:
 
@@ -2111,7 +2109,7 @@ def generate_all_challans():
         for student in student_list:
 
             tuition_fee = safe_money(student.get("monthly_fee"))
-            student_other_fee = combined_other_fee
+            student_other_fee = other_fee
             student_annual_fee = annual_fee
             student_stationery_fee = stationery_fee
             student_late_fee = late_fee
@@ -2121,6 +2119,8 @@ def generate_all_challans():
 
                 tuition_fee
                 + student_other_fee
+                + student_annual_fee
+                + student_stationery_fee
                 + student_late_fee
                 - student_discount,
 
@@ -2159,6 +2159,15 @@ def generate_all_challans():
                 student_other_fee = safe_money(existing_data.get("other_fee", student_other_fee))
                 student_annual_fee = safe_money(existing_data.get("annual_fee", student_annual_fee))
                 student_stationery_fee = safe_money(existing_data.get("stationery_fee", student_stationery_fee))
+                # Older bulk challans stored annual and stationery fees inside
+                # other_fee as well as in their own fields. Correct only the
+                # displayed breakdown for those legacy records; do not rewrite
+                # the paid receipt or its stored total.
+                if existing_data.get("fee_breakdown_version") != 2:
+                    student_other_fee = max(
+                        0.0,
+                        student_other_fee - student_annual_fee - student_stationery_fee
+                    )
                 student_late_fee = safe_money(existing_data.get("late_fee", student_late_fee))
                 student_discount = safe_money(existing_data.get("discount", student_discount))
                 total_payable = safe_money(existing_data.get("total_payable", total_payable))
@@ -2183,6 +2192,7 @@ def generate_all_challans():
                     "other_fee": student_other_fee,
                     "annual_fee": student_annual_fee,
                     "stationery_fee": student_stationery_fee,
+                    "fee_breakdown_version": 2,
                     "late_fee": student_late_fee,
                     "discount": student_discount,
                     "total_payable": total_payable,
