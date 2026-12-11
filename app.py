@@ -435,6 +435,7 @@ def admin_login():
         if user:
 
             session.clear()
+            session.permanent = True
 
             session["admin_logged_in"] = True
 
@@ -847,6 +848,7 @@ def register():
         batch.commit()
 
         session.clear()
+            session.permanent = True
 
         session["admin_logged_in"] = True
 
@@ -910,6 +912,7 @@ def staff_login():
         if user:
 
             session.clear()
+            session.permanent = True
 
             session["staff_logged_in"] = True
 
