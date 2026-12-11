@@ -18,19 +18,19 @@
 <input type="hidden" name="action" value="assign_subject_teacher">
 <div class="iesc-grid">
 <label>Class / Section
-<select name="class_id" required><option value="">Choose class</option>{% for c in classes %}<option value="{{ c.id }}">{{ c.class_name }} — {{ c.class_code }}</option>{% endfor %}</select>
+<select name="class_id" id="allocation-class" required {% if not classes %}disabled{% endif %}><option value="" selected>{% if classes %}Choose class / section{% else %}Create a class first{% endif %}</option>{% for c in classes %}<option value="{{ c.id }}">{{ c.class_name }} — {{ c.class_code }}</option>{% endfor %}</select>
 </label>
 <label>Subject
 <select name="subject_name" required>
-<option value="">Choose subject</option>
+<option value="" selected>{% if subjects %}Choose subject{% else %}Add a subject to a faculty profile first{% endif %}</option>
 {% for s in subjects %}<option value="{{ s.label }}">{{ s.label }}</option>{% endfor %}
 </select>
 </label>
 <label>Teacher
-<select name="teacher_id" required><option value="">Choose faculty member</option>{% for t in teachers %}<option value="{{ t.id }}">{{ t.teacher_name or t.name or 'Teacher' }}</option>{% endfor %}</select>
+<select name="teacher_id" id="allocation-teacher" required {% if not teachers %}disabled{% endif %}><option value="" selected>{% if teachers %}Choose faculty member{% else %}Create a faculty account first{% endif %}</option>{% for t in teachers %}<option value="{{ t.id }}">{{ t.teacher_name or t.name or 'Teacher' }}</option>{% endfor %}</select>
 </label>
 </div>
-<button class="iesc-btn" type="submit">＋ Assign Teacher to Section</button>
+<button class="iesc-btn" type="submit" {% if not classes or not teachers or not subjects %}disabled title="Create at least one class, faculty account and subject first"{% endif %}>＋ Assign Teacher to Section</button>
 </form>
 {% if allocations %}
 <div class="iesc-table-wrap" style="margin-top:18px"><table class="iesc-table"><thead><tr><th>Teacher</th><th>Subject</th><th>Class / Section</th><th>Load</th><th></th></tr></thead><tbody>
