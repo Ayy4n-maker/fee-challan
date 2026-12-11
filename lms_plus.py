@@ -507,7 +507,11 @@ def quiz_attempt(quiz_id):
 def parent_login():
     if request.method == "POST":
         uname=request.form.get("username","").strip().lower(); password=request.form.get("password","")
-        parent_docs = get_firestore_db().collection("parent_accounts").where("username", "==", uname).get()
+        parent_collection = get_firestore_db().collection("parent_accounts")
+        parent_docs = parent_collection.where("username", "==", uname).get()
+        if not parent_docs:
+            # Legacy parent usernames may have been saved with uppercase text.
+            parent_docs = parent_collection.get()
         for parent_doc in parent_docs:
             p = parent_doc.to_dict() or {}
             p["id"] = parent_doc.id
