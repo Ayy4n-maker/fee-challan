@@ -636,6 +636,7 @@ def lms_accounts():
             if any(str((doc.to_dict() or {}).get("username", "")).strip().lower() == username for doc in matches):
                 error = "That username/email is already in use across IESC accounts."
             else:
+                batch = db.batch()
                 account = {
                     "username": username,
                     "password": generate_password_hash(password),
@@ -660,7 +661,7 @@ def lms_accounts():
                         pass
                     else:
                         student_ref = db.collection("students").document()
-                        student_ref.set({
+                        batch.set(student_ref, {
                             "student_name": name,
                             "name": name,
                             "email": email,
@@ -673,7 +674,7 @@ def lms_accounts():
                         account["student_id"] = student_ref.id
                 elif role == "staff":
                     teacher_ref = db.collection("teachers").document()
-                    teacher_ref.set({
+                    batch.set(teacher_ref, {
                         "teacher_name": name,
                         "name": name,
                         "email": email,
@@ -682,7 +683,9 @@ def lms_accounts():
                     })
                     account["teacher_id"] = teacher_ref.id
                 if not error:
-                    db.collection("users").add(account)
+                    user_ref = db.collection("users").document()
+                    batch.set(user_ref, account)
+                    batch.commit()
                     return redirect(url_for("lms.lms_accounts", created="1"))
 
     users = []
