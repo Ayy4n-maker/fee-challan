@@ -1,18 +1,64 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Manage Accounts | IESC LMS</title><link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}">    <link rel="stylesheet" href="{{ url_for('static', filename='iesc-ui.css') }}">
-    <script defer src="{{ url_for('static', filename='iesc-ui.js') }}"></script>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-store">
+<title>Manage Accounts | IESC LMS</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='lms.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='iesc-ui.css') }}">
+<script defer src="{{ url_for('static', filename='iesc-ui.js') }}"></script>
 </head>
-<body class="iesc-app"><div class="iesc-shell"><aside class="iesc-sidebar"><div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>Admin Portal</span></div></div><nav class="iesc-nav"><div class="iesc-nav-label">Overview</div><a href="/admin-lms">🏠 <span>Dashboard</span></a><a class="active" href="/lms/accounts">👥 <span>Manage Accounts</span></a><a href="/lms/performance">📈 <span>Performance</span></a><a href="/admin">💳 <span>Fee Management</span></a><a href="/admin-logout">🚪 <span>Logout</span></a></nav></aside>
-<main class="iesc-main"><div class="iesc-topbar"><div><div class="iesc-eyebrow">Administration</div><h1 class="iesc-title">Manage Accounts</h1><div class="iesc-subtitle">Create individual Admin, Faculty and Student logins. Registration is controlled by Admin.</div></div></div>
-<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>Create an account</h2><p>Each person receives their own username and password.</p></div></div>
-{% if created %}<p style="color:#15803d;margin-bottom:12px">Account created successfully.</p>{% endif %}{% if error %}<p style="color:#b91c1c;margin-bottom:12px">{{ error }}</p>{% endif %}
-<form method="post" class="iesc-form"><div class="iesc-grid">
+<body class="iesc-app">
+<div class="iesc-shell">
+<aside class="iesc-sidebar">
+<div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>Admin Portal</span></div></div>
+<nav class="iesc-nav"><div class="iesc-nav-label">Overview</div><a href="/admin-lms">🏠 <span>Dashboard</span></a><a class="active" href="/lms/accounts">👥 <span>Manage Accounts</span></a><a href="/lms/performance">📈 <span>Performance</span></a><a href="/admin">💳 <span>Fee Management</span></a><a href="/admin-logout">🚪 <span>Logout</span></a></nav>
+</aside>
+<main class="iesc-main">
+<div class="iesc-topbar"><div><div class="iesc-eyebrow">Administration</div><h1 class="iesc-title">Manage Accounts</h1><div class="iesc-subtitle">Create student and faculty records with automatically generated IESC login credentials.</div></div></div>
+
+{% if created_credentials %}
+<div class="iesc-card iesc-panel" style="border:1px solid #86efac">
+<h2>Login credentials generated successfully</h2>
+<p>Copy these details now. The password is securely hashed and will not be displayed again.</p>
+<label>Username</label><input id="generatedUsername" readonly value="{{ created_credentials.username }}">
+<label style="display:block;margin-top:12px">Temporary password</label><input id="generatedPassword" readonly value="{{ created_credentials.password }}">
+<button class="iesc-btn" type="button" onclick="navigator.clipboard.writeText('Username: '+document.getElementById('generatedUsername').value+'\nPassword: '+document.getElementById('generatedPassword').value)">Copy credentials</button>
+</div>
+{% endif %}
+
+<div class="iesc-card iesc-panel">
+<div class="iesc-panel-head"><div><h2>Create a student or faculty account</h2><p>The website automatically generates a numeric @iesc.edu.pk username and a secure password.</p></div></div>
+{% if error %}<p style="color:#b91c1c;margin-bottom:12px">{{ error }}</p>{% endif %}
+<form method="post" class="iesc-form">
+<div class="iesc-grid">
 <label>Account type<select name="role" required><option value="staff">Faculty / Teacher</option><option value="student">Student</option></select></label>
 <label>Full name<input name="full_name" required placeholder="Enter person's full name"></label>
-<label>Username / Email<input name="username" type="text" required placeholder="e.g. ayyan@iesc.edu.pk"></label>
-<label>Email address (optional)<input name="email" type="email" placeholder="name@iesc.edu.pk"></label>
-<label>Password<input name="password" type="password" required minlength="8" maxlength="128" placeholder="Create a secure password"></label>
 <label>Class / Section (students only)<select name="class_id"><option value="">Not assigned yet</option>{% for c in classes %}<option value="{{ c.id }}">{{ c.class_name }} — {{ c.class_code }}</option>{% endfor %}</select></label>
-</div><button class="iesc-btn" type="submit">＋ Create Account</button></form></div>
-<div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>Registered accounts</h2><p>{{ users|length }} account(s)</p></div>{% if users %}<form method="post" style="margin:0" onsubmit="return confirm('Delete all accounts except the account currently signed in? This cannot be undone.');"><input type="hidden" name="action" value="delete_all_accounts"><button class="iesc-btn light" type="submit">🗑 Delete All Accounts</button></form>{% endif %}</div>
-{% if users %}<div class="iesc-table-wrap"><table class="iesc-table"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Class</th><th>Created</th><th>Action</th></tr></thead><tbody>{% for u in users %}<tr><td><strong>{{ u.get('name',u.get('username','—')) }}</strong></td><td>{{ u.get('username','—') }}</td><td>{{ {'admin':'Admin','staff':'Faculty','student':'Student'}.get(u.get('role'),u.get('role','—')) }}</td><td>{% if u.get('role') == 'student' %}{{ u.get('class_name','Not assigned') }}{% else %}—{% endif %}</td><td>{{ u.get('created_at','—') }}</td><td><form method="post" onsubmit="return confirm('Delete this account?');"><input type="hidden" name="action" value="delete_account"><input type="hidden" name="account_id" value="{{ u.id }}"><button class="iesc-btn light" type="submit">🗑 Delete</button></form></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="iesc-empty">No individual accounts found.</div>{% endif %}</div></main></div></body></html>
+</div>
+<button class="iesc-btn" type="submit">＋ Create account and generate login</button>
+</form>
+</div>
+
+<div class="iesc-card iesc-panel">
+<div class="iesc-panel-head"><div><h2>Registered accounts</h2><p>{{ users|length }} account(s)</p></div></div>
+{% if users %}
+<div class="iesc-table-wrap"><table class="iesc-table">
+<thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Class</th><th>Created</th><th>Action</th></tr></thead>
+<tbody>
+{% for u in users %}
+<tr>
+<td><strong>{{ u.get('name',u.get('username','—')) }}</strong></td>
+<td>{{ u.get('username','—') }}</td>
+<td>{{ {'admin':'Admin','staff':'Faculty','student':'Student'}.get(u.get('role'),u.get('role','—')) }}</td>
+<td>{% if u.get('role') == 'student' %}{{ u.get('class_name','Not assigned') }}{% else %}—{% endif %}</td>
+<td>{{ u.get('created_at','—') }}</td>
+<td>{% if u.get('role') == 'student' and u.get('student_id') %}<a class="iesc-btn light" href="/students/update/{{ u.student_id }}">Edit</a>{% elif u.get('role') == 'staff' and u.get('teacher_id') %}<a class="iesc-btn light" href="/teachers/update/{{ u.teacher_id }}">Edit</a>{% else %}—{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}<div class="iesc-empty">No individual accounts found.</div>{% endif %}
+</div>
+</main>
+</div>
+</body>
+</html>
