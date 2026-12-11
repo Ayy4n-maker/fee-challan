@@ -573,6 +573,7 @@ def parent_login():
                     pass
             if matched:
                 session.clear()
+                session.permanent = True
                 session["parent_logged_in"] = True
                 session["parent_user"] = p
                 session["display_name"] = p.get("parent_name", p.get("username", uname))
