@@ -1696,6 +1696,8 @@ def generate_challan(student_id):
 
             discount = 0.0
 
+        if not all(math.isfinite(value) for value in (tuition_fee, other_fee, late_fee, discount)):
+            return "Fee amounts must be valid finite numbers.", 400
         if any(value < 0 for value in (tuition_fee, other_fee, late_fee, discount)):
             return "Fee amounts cannot be negative.", 400
         if discount > tuition_fee + other_fee + late_fee:
@@ -2098,6 +2100,8 @@ def generate_all_challans():
 
             discount = 0.0
 
+        if not all(math.isfinite(value) for value in (other_fee, annual_fee, stationery_fee, late_fee, discount)):
+            return "Fee amounts must be valid finite numbers.", 400
         if any(value < 0 for value in (other_fee, annual_fee, stationery_fee, late_fee, discount)):
             return "Fee amounts cannot be negative.", 400
 
