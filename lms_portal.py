@@ -229,6 +229,8 @@ def student_login():
     if request.method == "POST":
         username = request.form.get("username","").strip().lower()
         password = request.form.get("password","")
+        if not username or not password or len(username) > 150 or len(password) > 128:
+            return render_template("student_login.html", error="Invalid Student ID/username or password.")
         db = get_firestore_db()
         try:
             # Username lookup avoids downloading every student account at login.
