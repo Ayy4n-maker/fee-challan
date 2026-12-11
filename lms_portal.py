@@ -1,6 +1,5 @@
 from flask import Blueprint, render_template, request, redirect, url_for, session, g
 from datetime import date
-from urllib.parse import urlparse
 from werkzeug.security import generate_password_hash
 from firebase_config import get_firestore_db
 
