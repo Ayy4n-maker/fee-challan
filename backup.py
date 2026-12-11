@@ -8,7 +8,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-from app import app, get_portfolio_docs
+from app import app, fee_breakdown, get_portfolio_docs
 
 
 def _admin_ok():
@@ -54,6 +54,21 @@ def _money(row, *names):
         except (TypeError, ValueError):
             pass
     return 0.0
+
+
+def _fee_parts(row):
+    """Normalize legacy and current challan fee fields for reports."""
+    normalized_other, annual, stationery = fee_breakdown(row)
+    explicit_admission = _money(row, "admission_fee", "additional_fee")
+    if explicit_admission:
+        admission = explicit_admission
+        other = _money(row, "other_charges", "other_fee")
+    else:
+        # The current challan form stores Admission / Additional Fee in
+        # other_fee; old bulk challans also embedded annual/stationery here.
+        admission = normalized_other
+        other = _money(row, "other_charges")
+    return admission, annual, stationery, other
 
 
 def _student_rows():
@@ -113,6 +128,7 @@ def _fee_payment_rows(records):
     result = []
     for index, row in enumerate(records, start=1):
         student_id = row.get("student_display_id") or row.get("student_id") or ""
+        admission_fee, annual_fee, stationery_fee, other_fee = _fee_parts(row)
         payment = {
             "student_display_id": student_id,
             "student_name": row.get("student_name", ""),
@@ -120,11 +136,11 @@ def _fee_payment_rows(records):
             "class_name": row.get("class_name") or row.get("class", ""),
             "fee_month": row.get("fee_month", ""),
             "monthly_fee": _money(row, "monthly_fee", "tuition_fee", "fee_amount"),
-            "admission_fee": _money(row, "admission_fee", "additional_fee"),
-            "annual_fee": _money(row, "annual_fee", "annual_charges"),
-            "stationery_fee": _money(row, "stationery_fee", "exam_fee", "stationery_exam_fee"),
+            "admission_fee": admission_fee,
+            "annual_fee": annual_fee,
+            "stationery_fee": stationery_fee,
             "late_fee": _money(row, "late_fee", "late_charges"),
-            "other_fee": _money(row, "other_fee", "other_charges"),
+            "other_fee": other_fee,
             "discount": _money(row, "discount"),
             "total_payable": _money(row, "total_payable", "total_amount"),
             "amount_received": _money(row, "amount_received", "amount_paid"),
@@ -444,10 +460,11 @@ def _build(month=None, year=None):
     revenue = sum(_money(p, "amount_received", "amount_paid", "total_payable", "total_amount") for p in paid_payments)
     tuition = sum(_money(p, "monthly_fee", "tuition_fee", "fee_amount") for p in paid_payments)
     late = sum(_money(p, "late_fee", "late_charges") for p in paid_payments)
-    annual = sum(_money(p, "annual_fee", "annual_charges") for p in paid_payments)
-    stationery = sum(_money(p, "stationery_fee", "exam_fee", "stationery_exam_fee") for p in paid_payments)
-    admission = sum(_money(p, "admission_fee", "additional_fee") for p in paid_payments)
-    other = sum(_money(p, "other_fee", "other_charges") for p in paid_payments)
+    fee_parts = [_fee_parts(p) for p in paid_payments]
+    admission = sum(parts[0] for parts in fee_parts)
+    annual = sum(parts[1] for parts in fee_parts)
+    stationery = sum(parts[2] for parts in fee_parts)
+    other = sum(parts[3] for parts in fee_parts)
     discount = sum(_money(p, "discount") for p in paid_payments)
     expenses_total = sum(_money(e, "amount", "expense_amount") for e in report_expenses)
     salaries = sum(_money(t, "salary") for t in teachers)
