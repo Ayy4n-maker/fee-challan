@@ -554,14 +554,14 @@
 
     <div class="staff-card">
 
-        <div class="section-title">🔑 Staff Login Credentials</div>
+        <div class="section-title">🔑 Faculty Login Credentials</div>
 
-        <p>Share these credentials with staff members so they can manage students and print challans for this portfolio.</p>
+        <p>Share these credentials with faculty members to access their assigned academic workspace.</p>
 
         <form action="/admin/update-staff" method="POST" class="staff-form">
 
             <div class="form-group">
-                <label class="form-label">Staff Username</label>
+                <label class="form-label">Faculty Username</label>
                 <input type="text" name="staff_username" value="{{ staff_username }}" required class="form-input">
             </div>
 
@@ -571,7 +571,7 @@
             </div>
 
             <div>
-                <button type="submit" class="save-btn">💾 Save Staff Login</button>
+                <button type="submit" class="save-btn">💾 Save Faculty Login</button>
             </div>
 
         </form>
@@ -635,7 +635,7 @@
             <div class="group-label">🔧 System</div>
             <div class="btn-row">
                 <a href="/admin-lms" class="btn btn-blue">🎓 LMS Control Centre</a>
-                <a href="/staff" class="btn btn-slate">👔 Staff Portal</a>
+                <a href="/staff" class="btn btn-slate">👔 Faculty Portal</a>
                 <a href="/register" class="btn btn-teal">🏫 Create New Portfolio</a>
                 <a href="/" class="btn btn-light">🏠 Main Page</a>
             </div>
