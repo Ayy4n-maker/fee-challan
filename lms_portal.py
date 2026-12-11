@@ -4,6 +4,7 @@ import math
 from urllib.parse import urlparse
 from werkzeug.security import generate_password_hash
 from firebase_config import get_firestore_db
+from account_utils import generate_iesc_credentials
 
 # LMS is deliberately separated from the legacy fee routes so the existing
 # challan/payment workflow remains intact while new learning features grow.
@@ -694,6 +695,7 @@ def lms_accounts():
 
     db = get_firestore_db()
     error = None
+    created_credentials = None
     if request.method == "POST":
         action = request.form.get("action", "create")
 
@@ -720,29 +722,30 @@ def lms_accounts():
 
         role = request.form.get("role", "").strip().lower()
         name = request.form.get("full_name", "").strip()
-        username = request.form.get("username", "").strip().lower()
-        password = request.form.get("password", "")
-        email = request.form.get("email", "").strip().lower()
         class_name = request.form.get("class_name", "").strip()
         class_id = request.form.get("class_id", "").strip()
         if role not in ("staff", "student"):
             error = "Choose a valid account type."
-        elif not name or not username or not password:
-            error = "Name, username/email and password are required."
-        elif len(username) > 150 or len(password) < 8 or len(password) > 128:
-            error = "Use a username up to 150 characters and a password between 8 and 128 characters."
+        elif not name:
+            error = "Full name is required."
         else:
-            matches = db.collection("users").get()
-            if any(str((doc.to_dict() or {}).get("username", "")).strip().lower() == username for doc in matches):
-                error = "That username/email is already in use across IESC accounts."
-            else:
+            selected_class = None
+            if role == "student" and class_id:
+                class_doc = db.collection("classes").document(class_id).get()
+                if not class_doc.exists or not _in_portfolio(class_doc.to_dict() or {}):
+                    error = "Select a valid class."
+                else:
+                    selected_class = class_doc.to_dict() or {}
+
+            if not error:
+                credentials = generate_iesc_credentials(db)
                 batch = db.batch()
                 account = {
-                    "username": username,
-                    "password": generate_password_hash(password),
+                    "username": credentials["username"],
+                    "password": credentials["password_hash"],
                     "role": role,
                     "name": name,
-                    "email": email,
+                    "email": credentials["username"],
                     "portfolio_id": _portfolio_id(),
                     "school_name": session.get("school_name", "Irshad Educational Academy"),
                     "is_active": True,
@@ -750,56 +753,50 @@ def lms_accounts():
                     "created_at": date.today().isoformat(),
                 }
                 if role == "student":
-                    selected_class = None
-                    if class_id:
-                        class_doc = db.collection("classes").document(class_id).get()
-                        if not class_doc.exists or not _in_portfolio(class_doc.to_dict() or {}):
-                            error = "Select a valid class."
-                        else:
-                            selected_class = class_doc.to_dict() or {}
-                    if error:
-                        pass
-                    else:
-                        existing_student_docs = _docs("students")
-                        serials = []
-                        for existing_student_doc in existing_student_docs:
-                            raw_serial = (existing_student_doc.to_dict() or {}).get("serial_id")
-                            try:
-                                if raw_serial not in (None, ""):
-                                    serials.append(int(raw_serial))
-                            except (TypeError, ValueError, OverflowError):
-                                continue
-                        next_serial = max(max(serials, default=0), len(existing_student_docs)) + 1
-                        student_ref = db.collection("students").document()
-                        batch.set(student_ref, {
-                            "student_name": name,
-                            "name": name,
-                            "email": email,
-                            "roll_no": "",
-                            "monthly_fee": 0.0,
-                            "serial_id": next_serial,
-                            "class_name": (selected_class or {}).get("class_name", class_name),
-                            "class_code": (selected_class or {}).get("class_code", ""),
-                            "class_id": class_id,
-                            "portfolio_id": _portfolio_id(),
-                            "created_at": date.today().isoformat(),
-                        })
-                        account["student_id"] = student_ref.id
-                elif role == "staff":
+                    existing_student_docs = _docs("students")
+                    serials = []
+                    for existing_student_doc in existing_student_docs:
+                        raw_serial = (existing_student_doc.to_dict() or {}).get("serial_id")
+                        try:
+                            if raw_serial not in (None, ""):
+                                serials.append(int(raw_serial))
+                        except (TypeError, ValueError, OverflowError):
+                            continue
+                    next_serial = max(max(serials, default=0), len(existing_student_docs)) + 1
+                    student_ref = db.collection("students").document()
+                    batch.set(student_ref, {
+                        "student_name": name,
+                        "name": name,
+                        "email": credentials["username"],
+                        "roll_no": "",
+                        "monthly_fee": 0.0,
+                        "serial_id": next_serial,
+                        "class_name": (selected_class or {}).get("class_name", class_name),
+                        "class_code": (selected_class or {}).get("class_code", ""),
+                        "class_id": class_id,
+                        "portfolio_id": _portfolio_id(),
+                        "created_at": date.today().isoformat(),
+                    })
+                    account["student_id"] = student_ref.id
+                else:
                     teacher_ref = db.collection("teachers").document()
                     batch.set(teacher_ref, {
                         "teacher_name": name,
                         "name": name,
-                        "email": email,
+                        "email": credentials["username"],
                         "portfolio_id": _portfolio_id(),
                         "created_at": date.today().isoformat(),
                     })
                     account["teacher_id"] = teacher_ref.id
-                if not error:
-                    user_ref = db.collection("users").document()
-                    batch.set(user_ref, account)
-                    batch.commit()
-                    return redirect(url_for("lms.lms_accounts", created="1"))
+
+                user_ref = db.collection("users").document()
+                batch.set(user_ref, account)
+                batch.commit()
+                created_credentials = {
+                    "username": credentials["username"],
+                    "password": credentials["password"],
+                    "role": role,
+                }
 
     users = []
     for doc in _docs("users"):
@@ -820,7 +817,8 @@ def lms_accounts():
         users=users,
         classes=classes,
         error=error,
-        created=request.args.get("created") == "1"
+        created=request.args.get("created") == "1",
+        created_credentials=created_credentials
     )
 
 
