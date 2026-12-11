@@ -255,7 +255,14 @@ def student_login():
                         session.clear()
                         session.permanent = True
                         session["student_logged_in"] = True
-                        session["student_user"] = u
+                        session["student_user"] = {
+                            "id": doc.id,
+                            "student_id": u.get("student_id", ""),
+                            "username": u.get("username", username),
+                            "name": u.get("name", u.get("username", username)),
+                            "portfolio_id": u.get("portfolio_id", "default_portfolio"),
+                            "school_name": u.get("school_name", "Irshad Educational Academy"),
+                        }
                         session["display_name"] = u.get("name", u.get("username", username))
                         session["username"] = u.get("username", username)
                         session["portfolio_id"] = u.get("portfolio_id","default_portfolio")
