@@ -8,7 +8,7 @@ A Flask web application integrated with **Firebase Firestore** for managing stud
 
 - **Role-Based Portals**:
   - **Admin Dashboard**: Analytics on total students, total revenue received, paid/unpaid payment breakdown, and late fees collected.
-  - **Staff Portal**: Full student management and challan generation tools.
+  - **Faculty Portal**: Class-scoped teaching tools for attendance, assignments, results and study materials.
 - **Student Management**: Add, update, view, and remove student profiles.
 - **Challan Generation**:
   - Individual or bulk challan generation.
@@ -82,7 +82,7 @@ Open `http://127.0.0.1:5000` in your web browser.
    - `FIREBASE_CREDENTIALS_JSON`: Copy and paste the entire raw JSON text content of your `serviceAccountKey.json`.
    - `SECRET_KEY`: (Optional) Custom Flask secret key.
    - `ADMIN_USERNAME` & `ADMIN_PASSWORD`: (Optional) Credentials for admin login.
-   - `STAFF_USERNAME` & `STAFF_PASSWORD`: (Optional) Credentials for staff login.
+   - `FACULTY_USERNAME` & `FACULTY_PASSWORD`: (Optional) Credentials for staff login.
 4. Click **Deploy**.
 
 ---
@@ -90,4 +90,4 @@ Open `http://127.0.0.1:5000` in your web browser.
 ## 🔐 Credentials (Default Local Development)
 
 - **Admin Login**: `admin` / `admin123`
-- **Staff Login**: `staff` / `staff123`
+- **Faculty Login**: `staff` / `staff123`
