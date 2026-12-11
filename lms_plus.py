@@ -352,6 +352,8 @@ def save(feature):
         parent_password = request.form.get("password", "").strip()
         if not parent_password or not data.get("username"):
             return redirect(url_for("lms_plus.feature", feature=feature))
+        if not any(student.get("id") == data.get("student_id") for student in _docs("students")):
+            return "Select a valid student from this portfolio.", 400
         existing_parents = get_firestore_db().collection("parent_accounts").get()
         if any(
             str((doc.to_dict() or {}).get("username", "")).strip().lower() == data["username"].lower()
