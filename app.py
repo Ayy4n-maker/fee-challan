@@ -2151,16 +2151,13 @@ def generate_all_challans():
 
         for student in student_list:
 
-            tuition_fee = float(
-                student.get(
-                    "monthly_fee"
-                ) or 0
-            )
+            tuition_fee = safe_money(student.get("monthly_fee"))
+            student_other_fee = combined_other_fee
 
             total_payable = max(
 
                 tuition_fee
-                + combined_other_fee
+                + student_other_fee
                 + late_fee
                 - discount,
 
@@ -2196,7 +2193,7 @@ def generate_all_challans():
             if existing_doc and str(existing_data.get("status", "")).upper() == "PAID":
                 # Never rewrite a paid receipt when regenerating a bulk challan.
                 tuition_fee = safe_money(existing_data.get("tuition_fee", tuition_fee))
-                combined_other_fee = safe_money(existing_data.get("other_fee", combined_other_fee))
+                student_other_fee = safe_money(existing_data.get("other_fee", student_other_fee))
                 annual_fee = safe_money(existing_data.get("annual_fee", annual_fee))
                 stationery_fee = safe_money(existing_data.get("stationery_fee", stationery_fee))
                 late_fee = safe_money(existing_data.get("late_fee", late_fee))
@@ -2220,7 +2217,7 @@ def generate_all_challans():
                     "challan_date": challan_date.isoformat(),
                     "due_date": due_date.isoformat(),
                     "tuition_fee": tuition_fee,
-                    "other_fee": combined_other_fee,
+                    "other_fee": student_other_fee,
                     "annual_fee": annual_fee,
                     "stationery_fee": stationery_fee,
                     "late_fee": late_fee,
@@ -2245,7 +2242,7 @@ def generate_all_challans():
                 "due_date": due_date_display,
                 "fee_month": fee_month,
                 "tuition_fee": tuition_fee,
-                "other_fee": combined_other_fee,
+                "other_fee": student_other_fee,
                 "annual_fee": annual_fee,
                 "stationery_fee": stationery_fee,
                 "late_fee": late_fee,
