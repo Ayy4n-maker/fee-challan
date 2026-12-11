@@ -4,7 +4,7 @@ from flask import session
 
 from app import app, fee_breakdown, safe_money
 from lms_enterprise import in_portfolio, score_percent
-from backup import _date_match
+from backup import _date_match, _fee_parts
 
 
 class FinanceAndAccessTests(unittest.TestCase):
@@ -34,6 +34,27 @@ class FinanceAndAccessTests(unittest.TestCase):
                 "fee_breakdown_version": 2,
             }),
             (25.0, 100.0, 50.0),
+        )
+
+    def test_backup_normalizes_legacy_bulk_fee_fields(self):
+        self.assertEqual(
+            _fee_parts({
+                "other_fee": 175,
+                "annual_fee": 100,
+                "stationery_fee": 50,
+            }),
+            (25.0, 100.0, 50.0, 0.0),
+        )
+
+    def test_backup_preserves_current_fee_categories(self):
+        self.assertEqual(
+            _fee_parts({
+                "other_fee": 25,
+                "annual_fee": 100,
+                "stationery_fee": 50,
+                "fee_breakdown_version": 2,
+            }),
+            (25.0, 100.0, 50.0, 0.0),
         )
 
     def test_monthly_fee_filter_includes_year(self):
