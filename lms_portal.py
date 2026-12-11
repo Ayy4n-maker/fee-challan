@@ -525,6 +525,18 @@ def lms_manage(collection):
         selected_student_id = request.form.get("student_id", "").strip()
         file_url = request.form.get("file_url", "").strip()
         status_value = request.form.get("status", "Published").strip()
+        record_date = request.form.get("date", "").strip() or date.today().isoformat()
+        due_date_value = request.form.get("due_date", "").strip()
+        try:
+            parsed_record_date = date.fromisoformat(record_date)
+            record_date = parsed_record_date.isoformat()
+            if due_date_value:
+                parsed_due_date = date.fromisoformat(due_date_value)
+                due_date_value = parsed_due_date.isoformat()
+                if parsed_due_date < parsed_record_date:
+                    error = "Due date cannot be earlier than the record date."
+        except (ValueError, TypeError):
+            error = "Enter valid record and due dates."
         if collection == "attendance" and status_value.upper() not in {"PRESENT", "ABSENT", "LATE", "EXCUSED"}:
             error = "Choose Present, Absent, Late or Excused for attendance."
         marks_value = None
@@ -555,6 +567,17 @@ def lms_manage(collection):
             error = "Choose one of your assigned classes for this record."
         if is_staff and selected_class_id and selected_class_id not in _staff_class_ids():
             error = "You can only create records for your assigned classes."
+
+        if not is_staff and not error and selected_class_id:
+            selected_class_doc = db.collection("classes").document(selected_class_id).get()
+            if not selected_class_doc.exists or not _in_portfolio(selected_class_doc.to_dict() or {}):
+                error = "Select a valid class."
+        if not is_staff and not error and selected_student_id:
+            selected_student_doc = db.collection("students").document(selected_student_id).get()
+            if not selected_student_doc.exists or not _in_portfolio(selected_student_doc.to_dict() or {}):
+                error = "Select a valid student."
+            elif selected_class_id and (selected_student_doc.to_dict() or {}).get("class_id") != selected_class_id:
+                error = "The selected student does not belong to that class."
 
         if is_staff and not error and collection in ("assignments", "attendance", "results"):
             active_class_id = selected_class_id or session.get("active_class_id", "")
@@ -590,8 +613,8 @@ def lms_manage(collection):
                 "class_id": selected_class_id,
                 "class_name": request.form.get("class_name", "").strip(),
                 "description": request.form.get("description", "").strip(),
-                "date": request.form.get("date", "").strip() or date.today().isoformat(),
-                "due_date": request.form.get("due_date", "").strip(),
+                "date": record_date,
+                "due_date": due_date_value,
                 "status": status_value,
                 "marks": marks_value if collection == "results" else request.form.get("marks", "").strip(),
                 "max_marks": max_marks_value if collection == "results" else request.form.get("max_marks", "").strip(),
