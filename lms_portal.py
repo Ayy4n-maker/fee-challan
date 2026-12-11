@@ -512,7 +512,9 @@ def lms_manage(collection):
             else:
                 error = "Choose one of your assigned classes."
 
-        if not title:
+        if error:
+            pass
+        elif not title:
             error = "Please enter a title or record name."
         elif is_staff and collection in ("assignments", "attendance", "results") and selected_class_id not in _staff_class_ids():
             error = "Choose one of your assigned classes."
