@@ -2378,15 +2378,9 @@ def fee_payments():
                 3
             ),
 
-            p.get(
-                "due_date",
-                ""
-            ),
+            str(p.get("due_date") or ""),
 
-            p.get(
-                "student_name",
-                ""
-            )
+            str(p.get("student_name") or "")
 
         )
 
@@ -3106,10 +3100,7 @@ def expenses():
 
     expense_list.sort(
         key=lambda e:
-            e.get(
-                "expense_date",
-                ""
-            ),
+            str(e.get("expense_date") or e.get("date") or ""),
         reverse=True
     )
 
