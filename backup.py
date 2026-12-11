@@ -458,7 +458,11 @@ def _build(month=None, year=None):
 
     paid_payments = [p for p in report_payments if str(p.get("status", "")).upper() == "PAID"]
 
-    revenue = sum(_money(p, "amount_received", "amount_paid", "total_payable", "total_amount") for p in paid_payments)
+    revenue = sum(
+        _money(p, "amount_received", "amount_paid")
+        or _money(p, "total_payable", "total_amount")
+        for p in paid_payments
+    )
     tuition = sum(_money(p, "monthly_fee", "tuition_fee", "fee_amount") for p in paid_payments)
     late = sum(_money(p, "late_fee", "late_charges") for p in paid_payments)
     fee_parts = [_fee_parts(p) for p in paid_payments]
