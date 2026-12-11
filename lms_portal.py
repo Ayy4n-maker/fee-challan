@@ -813,14 +813,17 @@ def lms_accounts():
         classes.append(row)
     classes.sort(key=lambda row: str(row.get("class_name", "")).lower())
 
-    return render_template(
+    response = __import__("flask").make_response(render_template(
         "lms_accounts.html",
         users=users,
         classes=classes,
         error=error,
         created=request.args.get("created") == "1",
         created_credentials=created_credentials
-    )
+    ))
+    if created_credentials:
+        response.headers["Cache-Control"] = "no-store, private"
+    return response
 
 
 
