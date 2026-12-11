@@ -97,7 +97,7 @@ def _student_record():
             serial = d.get("serial_id")
             try:
                 d["display_id"] = "%03d" % int(serial)
-            except (ValueError,TypeError):
+            except (ValueError,TypeError,OverflowError):
                 d["display_id"] = str(serial or doc.id[:8]).upper()
             return d
     return None
@@ -241,7 +241,7 @@ def student_login():
                 u = doc.to_dict() or {}
                 if u.get("role") != "student" or u.get("is_active") is False:
                     continue
-                if u.get("username","").strip().lower() == username:
+                if str(u.get("username") or "").strip().lower() == username:
                     stored = u.get("password","")
                     from werkzeug.security import check_password_hash
                     ok = False
@@ -369,7 +369,10 @@ def student_account(student_id):
         return "Student not found",404
     student = doc.to_dict() or {}
     serial = student.get("serial_id")
-    display_id = "%03d" % int(serial) if str(serial).isdigit() else student_id[:8].upper()
+    try:
+        display_id = "%03d" % int(serial)
+    except (TypeError, ValueError, OverflowError):
+        display_id = student_id[:8].upper()
     if request.method == "POST":
         username = request.form.get("username","").strip().lower()
         password = request.form.get("password","").strip()
