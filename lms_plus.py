@@ -186,12 +186,34 @@ def feature(feature):
     elif feature == "student-id": rows = [_student_card()] if _student() else _docs("students")
 
     if _staff():
+        assigned_ids = _staff_student_ids()
+        assigned_classes = _staff_class_ids()
         if feature == "submissions":
-            assigned_ids = _staff_student_ids()
             rows = [
                 r for r in rows
                 if r.get("student_id") in assigned_ids
-                or r.get("class_id") in _staff_class_ids()
+                or r.get("class_id") in assigned_classes
+                or r.get("created_by") == session.get("username")
+            ]
+        elif feature == "timetable":
+            rows = [
+                r for r in rows
+                if r.get("class_id") in assigned_classes
+                or str(r.get("teacher", "")).strip().lower() in {
+                    str(session.get("display_name", "")).strip().lower(),
+                    str(session.get("username", "")).strip().lower()
+                }
+            ]
+        elif feature == "messages":
+            rows = [
+                r for r in rows
+                if r.get("created_by") == session.get("username")
+                or str(r.get("recipient", "")).strip().lower() == str(session.get("username", "")).lower()
+            ]
+        elif feature == "achievements":
+            rows = [
+                r for r in rows
+                if r.get("student_id") in assigned_ids
                 or r.get("created_by") == session.get("username")
             ]
 
@@ -323,6 +345,23 @@ def save(feature):
             return "You can only manage your assigned classes.", 403
         if data.get("student_id") and data["student_id"] not in assigned_students:
             return "You can only manage students in your assigned classes.", 403
+        if feature == "messages":
+            allowed_recipients = {str(x).lower() for x in assigned_students}
+            allowed_recipients.add(str(session.get("username", "")).lower())
+            for user in _docs("users"):
+                if user.get("student_id") in assigned_students and user.get("username"):
+                    allowed_recipients.add(str(user["username"]).lower())
+            if data.get("recipient", "").lower() not in allowed_recipients:
+                return "You can only message your assigned students or your own account.", 403
+        if feature == "notifications":
+            allowed_audiences = {str(x).lower() for x in assigned_students}
+            allowed_audiences.update(str(x).lower() for x in assigned_classes)
+            for student in _docs("students"):
+                if student.get("id") in assigned_students:
+                    allowed_audiences.add(str(student.get("class_name", "")).lower())
+            audience = data.get("audience", "").strip().lower()
+            if audience in {"", "all", "all students"} or audience not in allowed_audiences:
+                return "Faculty notifications must target an assigned class or student.", 403
     _add(collection, data); _audit("create", collection, str(data))
     return redirect(url_for("lms_plus.feature", feature=feature))
 
