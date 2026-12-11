@@ -2153,13 +2153,17 @@ def generate_all_challans():
 
             tuition_fee = safe_money(student.get("monthly_fee"))
             student_other_fee = combined_other_fee
+            student_annual_fee = annual_fee
+            student_stationery_fee = stationery_fee
+            student_late_fee = late_fee
+            student_discount = discount
 
             total_payable = max(
 
                 tuition_fee
                 + student_other_fee
-                + late_fee
-                - discount,
+                + student_late_fee
+                - student_discount,
 
                 0.0
 
@@ -2194,10 +2198,10 @@ def generate_all_challans():
                 # Never rewrite a paid receipt when regenerating a bulk challan.
                 tuition_fee = safe_money(existing_data.get("tuition_fee", tuition_fee))
                 student_other_fee = safe_money(existing_data.get("other_fee", student_other_fee))
-                annual_fee = safe_money(existing_data.get("annual_fee", annual_fee))
-                stationery_fee = safe_money(existing_data.get("stationery_fee", stationery_fee))
-                late_fee = safe_money(existing_data.get("late_fee", late_fee))
-                discount = safe_money(existing_data.get("discount", discount))
+                student_annual_fee = safe_money(existing_data.get("annual_fee", student_annual_fee))
+                student_stationery_fee = safe_money(existing_data.get("stationery_fee", student_stationery_fee))
+                student_late_fee = safe_money(existing_data.get("late_fee", student_late_fee))
+                student_discount = safe_money(existing_data.get("discount", student_discount))
                 total_payable = safe_money(existing_data.get("total_payable", total_payable))
                 try:
                     challan_date_display = date.fromisoformat(str(existing_data.get("challan_date"))).strftime("%d-%m-%Y")
@@ -2218,10 +2222,10 @@ def generate_all_challans():
                     "due_date": due_date.isoformat(),
                     "tuition_fee": tuition_fee,
                     "other_fee": student_other_fee,
-                    "annual_fee": annual_fee,
-                    "stationery_fee": stationery_fee,
-                    "late_fee": late_fee,
-                    "discount": discount,
+                    "annual_fee": student_annual_fee,
+                    "stationery_fee": student_stationery_fee,
+                    "late_fee": student_late_fee,
+                    "discount": student_discount,
                     "total_payable": total_payable,
                     "status": "UNPAID",
                     "payment_date": None,
@@ -2243,10 +2247,10 @@ def generate_all_challans():
                 "fee_month": fee_month,
                 "tuition_fee": tuition_fee,
                 "other_fee": student_other_fee,
-                "annual_fee": annual_fee,
-                "stationery_fee": stationery_fee,
-                "late_fee": late_fee,
-                "discount": discount,
+                "annual_fee": student_annual_fee,
+                "stationery_fee": student_stationery_fee,
+                "late_fee": student_late_fee,
+                "discount": student_discount,
                 "total_payable": total_payable,
             })
 
