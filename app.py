@@ -556,9 +556,6 @@ def admin():
             "Irshad Educational Academy"
         ),
 
-        staff_username=staff_username,
-
-        staff_password=staff_password
     )
 
 
