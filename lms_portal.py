@@ -495,7 +495,10 @@ def lms_manage(collection):
         selected_subject = request.form.get("subject", "").strip()
         selected_student_id = request.form.get("student_id", "").strip()
 
-        if is_staff and collection in ("assignments", "attendance", "results"):
+        if is_staff and selected_class_id and selected_class_id not in _staff_class_ids():
+            error = "You can only create records for your assigned classes."
+
+        if is_staff and not error and collection in ("assignments", "attendance", "results"):
             active_class_id = selected_class_id or session.get("active_class_id", "")
             if active_class_id in _staff_class_ids():
                 selected_class_id = active_class_id
