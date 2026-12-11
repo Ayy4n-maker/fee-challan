@@ -371,7 +371,8 @@ def student_fees():
             or (
                 not d.get("student_id")
                 and bool(student_display_id)
-                and str(d.get("student_display_id") or "").strip().zfill(3)
+                and bool(str(d.get("student_display_id") or "").strip())
+                and str(d.get("student_display_id")).strip().zfill(3)
                 == student_display_id.zfill(3)
             )
         ]
