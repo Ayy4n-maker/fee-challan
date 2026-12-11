@@ -1620,86 +1620,19 @@ def generate_challan(student_id):
 
     if request.method == "POST":
 
-        tuition_fee = (
-            request.form.get(
-                "tuition_fee"
-            ) or "0"
-        )
-
-        other_fee = (
-            request.form.get(
-                "other_fee"
-            ) or "0"
-        )
-
-        late_fee = (
-            request.form.get(
-                "late_fee"
-            ) or "0"
-        )
-
-        discount = (
-            request.form.get(
-                "discount"
-            ) or "0"
-        )
-
+        tuition_raw = request.form.get("tuition_fee", "").strip()
         try:
-
-            tuition_fee = float(
-                tuition_fee
+            tuition_fee = (
+                safe_money(student.get("monthly_fee"))
+                if not tuition_raw
+                else parse_nonnegative_money(tuition_raw)
             )
+            other_fee = parse_nonnegative_money(request.form.get("other_fee", "0") or "0")
+            late_fee = parse_nonnegative_money(request.form.get("late_fee", "0") or "0")
+            discount = parse_nonnegative_money(request.form.get("discount", "0") or "0")
+        except ValueError as exc:
+            return str(exc), 400
 
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            tuition_fee = safe_money(student.get("monthly_fee"))
-
-        try:
-
-            other_fee = float(
-                other_fee
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            other_fee = 0.0
-
-        try:
-
-            late_fee = float(
-                late_fee
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            late_fee = 0.0
-
-        try:
-
-            discount = float(
-                discount
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            discount = 0.0
-
-        if not all(math.isfinite(value) for value in (tuition_fee, other_fee, late_fee, discount)):
-            return "Fee amounts must be valid finite numbers.", 400
-        if any(value < 0 for value in (tuition_fee, other_fee, late_fee, discount)):
-            return "Fee amounts cannot be negative.", 400
         all_student_payments = (
             db.collection("fee_payments")
             .where(
@@ -2013,84 +1946,13 @@ def generate_all_challans():
             return "Due date cannot be earlier than the challan issue date.", 400
 
         try:
-
-            other_fee = float(
-                request.form.get(
-                    "other_fee"
-                ) or 0
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            other_fee = 0.0
-
-        try:
-
-            annual_fee = float(
-                request.form.get(
-                    "annual_fee"
-                ) or 0
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            annual_fee = 0.0
-
-        try:
-
-            stationery_fee = float(
-                request.form.get(
-                    "stationery_fee"
-                ) or 0
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            stationery_fee = 0.0
-
-        try:
-
-            late_fee = float(
-                request.form.get(
-                    "late_fee"
-                ) or 0
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            late_fee = 0.0
-
-        try:
-
-            discount = float(
-                request.form.get(
-                    "discount"
-                ) or 0
-            )
-
-        except (
-            ValueError,
-            TypeError
-        ):
-
-            discount = 0.0
-
-        if not all(math.isfinite(value) for value in (other_fee, annual_fee, stationery_fee, late_fee, discount)):
-            return "Fee amounts must be valid finite numbers.", 400
-        if any(value < 0 for value in (other_fee, annual_fee, stationery_fee, late_fee, discount)):
-            return "Fee amounts cannot be negative.", 400
+            other_fee = parse_nonnegative_money(request.form.get("other_fee", "0") or "0")
+            annual_fee = parse_nonnegative_money(request.form.get("annual_fee", "0") or "0")
+            stationery_fee = parse_nonnegative_money(request.form.get("stationery_fee", "0") or "0")
+            late_fee = parse_nonnegative_money(request.form.get("late_fee", "0") or "0")
+            discount = parse_nonnegative_money(request.form.get("discount", "0") or "0")
+        except ValueError as exc:
+            return str(exc), 400
 
         combined_other_fee = (
             other_fee
