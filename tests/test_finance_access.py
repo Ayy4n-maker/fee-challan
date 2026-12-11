@@ -2,7 +2,7 @@ import unittest
 
 from flask import session
 
-from app import app, fee_breakdown, safe_money
+from app import app, fee_breakdown, parse_nonnegative_money, safe_money
 from lms_enterprise import in_portfolio, score_percent
 from backup import _date_match, _fee_parts
 
@@ -14,6 +14,33 @@ class FinanceAndAccessTests(unittest.TestCase):
         self.assertEqual(safe_money("not-a-number"), 0.0)
         self.assertEqual(safe_money("nan"), 0.0)
         self.assertEqual(safe_money("inf"), 0.0)
+
+    def test_user_money_parser_rejects_invalid_negative_and_infinite_values(self):
+        self.assertEqual(parse_nonnegative_money("125.50"), 125.5)
+        self.assertEqual(parse_nonnegative_money(""), 0.0)
+        for value in ("-1", "nan", "inf", "not-a-number"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    parse_nonnegative_money(value)
+
+    def test_invalid_student_and_expense_inputs_are_rejected_before_database_access(self):
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["portfolio_id"] = "default_portfolio"
+        headers = {"Origin": "http://localhost"}
+        student_response = client.post(
+            "/students/add",
+            data={"student_name": "", "monthly_fee": "100"},
+            headers=headers,
+        )
+        self.assertEqual(student_response.status_code, 400)
+        expense_response = client.post(
+            "/expenses/add",
+            data={"category": "General", "amount": "nan"},
+            headers=headers,
+        )
+        self.assertEqual(expense_response.status_code, 400)
 
     def test_legacy_bulk_fee_breakdown_does_not_double_count(self):
         self.assertEqual(
