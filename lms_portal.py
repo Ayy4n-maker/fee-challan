@@ -763,10 +763,22 @@ def lms_classes():
                         teacher_name = teacher_data.get("teacher_name", teacher_data.get("name", "Teacher"))
                 if not error:
                     class_ref.update({"teacher_id": teacher_id, "teacher_name": teacher_name})
+                    # Keep the legacy class-teacher field synchronized with
+                    # exactly one matching allocation, without touching subject
+                    # teacher assignments for the same class.
+                    class_teacher_allocations = db.collection("class_teachers").where("class_id", "==", class_id).get()
+                    for allocation in class_teacher_allocations:
+                        allocation_data = allocation.to_dict() or {}
+                        if (
+                            _in_portfolio(allocation_data)
+                            and str(allocation_data.get("subject_name", allocation_data.get("subject", ""))).strip().lower() == "class teacher"
+                        ):
+                            allocation.reference.delete()
                     if teacher_id:
                         db.collection("class_teachers").add({
                             "class_id": class_id,
                             "teacher_id": teacher_id,
+                            "teacher_name": teacher_name,
                             "subject_name": "Class Teacher",
                             "portfolio_id": _portfolio_id(),
                             "created_at": date.today().isoformat(),
@@ -848,6 +860,8 @@ def lms_classes():
         elif action == "delete_all_allocations":
             for allocation in _docs("class_teachers"):
                 allocation.reference.delete()
+            for class_doc in _docs("classes"):
+                class_doc.reference.update({"teacher_id": "", "teacher_name": ""})
             return redirect(url_for("lms.lms_classes", saved="deleted_all_allocations"))
 
         elif action == "unassign_student":
