@@ -567,7 +567,12 @@ def parent_login():
                 except Exception:
                     pass
             if matched:
-                session.clear(); session["parent_logged_in"]=True; session["parent_user"]=p; session["portfolio_id"]=p.get("portfolio_id",_pid())
+                session.clear()
+                session["parent_logged_in"] = True
+                session["parent_user"] = p
+                session["display_name"] = p.get("parent_name", p.get("username", uname))
+                session["username"] = p.get("username", uname)
+                session["portfolio_id"] = p.get("portfolio_id", _pid())
                 return redirect(url_for("lms_plus.parent_portal"))
         return render_template("lms_plus.html", mode="login", error="Invalid parent credentials.", features=FEATURES, rows=[])
     return render_template("lms_plus.html", mode="login", features=FEATURES, rows=[])
