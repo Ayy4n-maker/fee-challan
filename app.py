@@ -202,9 +202,13 @@ def get_portfolio_docs(collection_name):
 
 def get_user_by_credentials(username, password, role):
 
-    db = get_firestore_db()
-    uname = username.strip().lower()
+    username = str(username or "").strip()
+    password = str(password or "")
+    uname = username.lower()
+    if not uname or not password or len(uname) > 150 or len(password) > 128:
+        return None
 
+    db = get_firestore_db()
     matching_account_exists = False
     try:
 
