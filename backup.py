@@ -80,7 +80,7 @@ def _student_rows():
         serial = row.get("serial_id")
         try:
             display_id = "%03d" % int(serial) if serial is not None else "%03d" % index
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             display_id = str(row.get("display_id") or row.get("id") or index)
 
         student = {
