@@ -555,7 +555,7 @@ def parent_login():
         for parent_doc in parent_docs:
             p = parent_doc.to_dict() or {}
             p["id"] = parent_doc.id
-            if p.get("is_active") is False or p.get("username","").strip().lower() != uname:
+            if p.get("is_active") is False or str(p.get("username") or "").strip().lower() != uname:
                 continue
             stored_password = p.get("password", "")
             matched = False
