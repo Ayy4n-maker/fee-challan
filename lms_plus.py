@@ -278,8 +278,11 @@ def _analytics():
         marks = []
         for r in rr:
             try:
-                marks.append(float(r.get("marks", r.get("score", 0)) or 0))
-            except (TypeError, ValueError):
+                mark = float(r.get("marks", r.get("score", 0)) or 0)
+                maximum = float(r.get("max_marks", 100) or 100)
+                if math.isfinite(mark) and math.isfinite(maximum) and maximum > 0 and 0 <= mark <= maximum:
+                    marks.append((mark / maximum) * 100)
+            except (TypeError, ValueError, OverflowError):
                 continue
         present = sum(1 for a in aa if str(a.get("status","")).upper() in ("PRESENT","P","1","TRUE"))
         ar = round(present / len(aa) * 100) if aa else 0
