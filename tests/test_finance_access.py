@@ -282,6 +282,8 @@ class FinanceAndAccessTests(unittest.TestCase):
 
         class MissingDocument:
             exists = False
+            def get(self):
+                return self
 
         class FakeCollection:
             def document(self, _doc_id):
