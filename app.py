@@ -2359,9 +2359,7 @@ def fee_payments():
 
     for payment in payments:
 
-        if payment.get(
-            "status"
-        ) == "PAID":
+        if str(payment.get("status", "")).upper() == "PAID":
 
             payment[
                 "display_status"
@@ -2491,9 +2489,7 @@ def mark_paid(payment_id):
 
     payment = doc.to_dict() or {}
 
-    if payment.get(
-        "status"
-    ) == "PAID":
+    if str(payment.get("status", "")).upper() == "PAID":
 
         return redirect(
             url_for(
@@ -2597,10 +2593,7 @@ def mark_all_paid():
         if not is_doc_in_portfolio(payment):
             continue
 
-        current_status = payment.get(
-            "status",
-            "UNPAID"
-        )
+        current_status = str(payment.get("status", "UNPAID")).upper()
 
         # Already paid — leave unchanged
         if current_status == "PAID":
