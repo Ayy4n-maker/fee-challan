@@ -445,9 +445,6 @@ def admin_login():
 @admin_required
 def admin():
 
-    db = get_firestore_db()
-    pid = get_current_portfolio_id()
-
     students_docs = get_portfolio_docs(
         "students"
     )
