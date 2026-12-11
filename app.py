@@ -2,6 +2,7 @@ from flask import Flask, render_template, request, redirect, url_for, session, g
 from datetime import date, timedelta
 import os
 import uuid
+import math
 from functools import wraps
 from urllib.parse import urlparse
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -42,6 +43,17 @@ STAFF_PASSWORD = os.environ.get("STAFF_PASSWORD", "staff123")
 # ==========================================================
 # HELPER — SHORT DISPLAY ID
 # ==========================================================
+
+def safe_money(value, default=0.0):
+    """Parse a non-negative finite monetary value without crashing on bad data."""
+    try:
+        amount = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if not math.isfinite(amount) or amount < 0:
+        return default
+    return amount
+
 
 def short_id(doc_id):
     """Return the first 8 characters of a Firestore document ID."""
@@ -451,27 +463,17 @@ def admin():
 
         if status == "PAID":
 
-            total_received += float(
-                p.get("amount_received") or 0
-            )
+            total_received += safe_money(p.get("amount_received"))
 
             total_paid += 1
 
-            total_late_fee += float(
-                p.get("late_fee") or 0
-            )
+            total_late_fee += safe_money(p.get("late_fee"))
 
-            total_annual_fee += float(
-                p.get("annual_fee") or 0
-            )
+            total_annual_fee += safe_money(p.get("annual_fee"))
 
-            total_stationery_fee += float(
-                p.get("stationery_fee") or 0
-            )
+            total_stationery_fee += safe_money(p.get("stationery_fee"))
 
-            total_discount += float(
-                p.get("discount") or 0
-            )
+            total_discount += safe_money(p.get("discount"))
 
         else:
 
@@ -482,9 +484,7 @@ def admin():
     )
 
     recorded_expenses = sum(
-        float(
-            (doc.to_dict() or {}).get("amount") or 0
-        )
+        safe_money((doc.to_dict() or {}).get("amount"))
         for doc in expenses_docs
     )
 
@@ -493,9 +493,7 @@ def admin():
     )
 
     total_teacher_salaries = sum(
-        float(
-            (doc.to_dict() or {}).get("salary") or 0
-        )
+        safe_money((doc.to_dict() or {}).get("salary"))
         for doc in teachers_docs
     )
 
@@ -1224,9 +1222,7 @@ def add_student():
 
         try:
 
-            monthly_fee = float(
-                monthly_fee
-            )
+            monthly_fee = safe_money(monthly_fee)
 
         except (
             ValueError,
@@ -1660,11 +1656,7 @@ def generate_challan(student_id):
             TypeError
         ):
 
-            tuition_fee = float(
-                student.get(
-                    "monthly_fee"
-                ) or 0
-            )
+            tuition_fee = safe_money(student.get("monthly_fee"))
 
         try:
 
@@ -1704,6 +1696,11 @@ def generate_challan(student_id):
         ):
 
             discount = 0.0
+
+        if any(value < 0 for value in (tuition_fee, other_fee, late_fee, discount)):
+            return "Fee amounts cannot be negative.", 400
+        if discount > tuition_fee + other_fee + late_fee:
+            return "Discount cannot exceed the total fee.", 400
 
         total_payable = (
             tuition_fee
@@ -2102,11 +2099,18 @@ def generate_all_challans():
 
             discount = 0.0
 
+        if any(value < 0 for value in (other_fee, annual_fee, stationery_fee, late_fee, discount)):
+            return "Fee amounts cannot be negative.", 400
+
         combined_other_fee = (
             other_fee
             + annual_fee
             + stationery_fee
         )
+        if discount > combined_other_fee + late_fee + sum(
+            safe_money(student.get("monthly_fee")) for student in get_portfolio_docs("students")
+        ):
+            return "Discount cannot exceed the total fees.", 400
 
         docs = get_portfolio_docs(
             "students"
@@ -2536,12 +2540,7 @@ def mark_paid(payment_id):
         "payment_date":
             date.today().isoformat(),
 
-        "amount_received":
-            float(
-                payment.get(
-                    "total_payable"
-                ) or 0
-            ),
+        "amount_received": safe_money(payment.get("total_payable")),
 
     })
 
@@ -2678,11 +2677,7 @@ def mark_all_paid():
         # Mark payment as paid
         # --------------------------------------------------
 
-        total_payable = float(
-            payment.get(
-                "total_payable"
-            ) or 0
-        )
+        total_payable = safe_money(payment.get("total_payable"))
 
         payment_doc.reference.update({
 
@@ -2899,9 +2894,7 @@ def add_teacher():
 
         try:
 
-            salary = float(
-                salary
-            )
+            salary = safe_money(salary)
 
         except (
             ValueError,
@@ -3252,9 +3245,7 @@ def add_expense():
 
         try:
 
-            amount = float(
-                amount
-            )
+            amount = safe_money(amount)
 
         except (
             ValueError,
