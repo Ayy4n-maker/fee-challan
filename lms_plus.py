@@ -309,9 +309,13 @@ def save(feature):
     if feature == "permissions": data["permissions"] = [x.strip() for x in data["permissions"].split(",") if x.strip()]
     if feature == "parents":
         parent_password = request.form.get("password", "").strip()
-        if not parent_password:
+        if not parent_password or not data.get("username"):
             return redirect(url_for("lms_plus.feature", feature=feature))
+        if get_firestore_db().collection("parent_accounts").where("username", "==", data["username"].lower()).get():
+            return "That parent username is already in use.", 409
+        data["username"] = data["username"].lower()
         data["password"] = generate_password_hash(parent_password)
+        data["is_active"] = True
     if _staff():
         assigned_classes = _staff_class_ids()
         assigned_students = _staff_student_ids()
@@ -444,8 +448,11 @@ def quiz_attempt(quiz_id):
 def parent_login():
     if request.method == "POST":
         uname=request.form.get("username","").strip().lower(); password=request.form.get("password","")
-        for p in _docs("parent_accounts"):
-            if p.get("username","").lower() != uname:
+        parent_docs = get_firestore_db().collection("parent_accounts").where("username", "==", uname).get()
+        for parent_doc in parent_docs:
+            p = parent_doc.to_dict() or {}
+            p["id"] = parent_doc.id
+            if p.get("is_active") is False or p.get("username","").strip().lower() != uname:
                 continue
             stored_password = p.get("password", "")
             matched = False
