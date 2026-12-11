@@ -148,6 +148,8 @@ def _feature_allowed_for_current_user(feature):
 def dashboard():
     guard = _role_required()
     if guard: return guard
+    if _student():
+        return redirect(url_for("lms.student_dashboard"))
     counts = {
         "students": len(_docs("students")), "teachers": len(_docs("teachers")),
         "classes": len(_docs("classes")), "subjects": len(_docs("subjects")),
