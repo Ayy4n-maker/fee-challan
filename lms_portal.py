@@ -756,8 +756,7 @@ def lms_accounts():
         created=request.args.get("created") == "1",
         created_credentials=created_credentials
     ))
-    if created_credentials:
-        response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Cache-Control"] = "no-store, private"
     return response
 
 
