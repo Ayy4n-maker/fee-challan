@@ -776,11 +776,7 @@ def register():
 
             for u in existing_users:
 
-                u_name = (
-                    (u.to_dict() or {})
-                    .get("username") or ""
-                ).strip().lower()
-                )
+                u_name = str((u.to_dict() or {}).get("username") or "").strip().lower()
 
                 if u_name:
 
