@@ -1,4 +1,4 @@
-"Generate and protect IESC LMS account credentials."
+"""Generate and protect IESC LMS account credentials."""
 import base64
 import hashlib
 import re
