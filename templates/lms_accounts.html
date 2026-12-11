@@ -11,7 +11,7 @@
 <label>Full name<input name="full_name" required placeholder="Enter person's full name"></label>
 <label>Username / Email<input name="username" type="text" required placeholder="e.g. ayyan@iesc.edu.pk"></label>
 <label>Email address (optional)<input name="email" type="email" placeholder="name@iesc.edu.pk"></label>
-<label>Password<input name="password" type="password" required minlength="8" placeholder="Create a secure password"></label>
+<label>Password<input name="password" type="password" required minlength="8" maxlength="128" placeholder="Create a secure password"></label>
 <label>Class / Section (students only)<select name="class_id"><option value="">Not assigned yet</option>{% for c in classes %}<option value="{{ c.id }}">{{ c.class_name }} — {{ c.class_code }}</option>{% endfor %}</select></label>
 </div><button class="iesc-btn" type="submit">＋ Create Account</button></form></div>
 <div class="iesc-card iesc-panel"><div class="iesc-panel-head"><div><h2>Registered accounts</h2><p>{{ users|length }} account(s)</p></div>{% if users %}<form method="post" style="margin:0" onsubmit="return confirm('Delete all accounts except the account currently signed in? This cannot be undone.');"><input type="hidden" name="action" value="delete_all_accounts"><button class="iesc-btn light" type="submit">🗑 Delete All Accounts</button></form>{% endif %}</div>
