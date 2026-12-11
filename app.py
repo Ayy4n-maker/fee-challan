@@ -1313,6 +1313,11 @@ def add_student():
 
         })
 
+        for user_doc in get_portfolio_docs("users"):
+            user_data = user_doc.to_dict() or {}
+            if user_data.get("student_id") == student_id and user_data.get("role") == "student":
+                user_doc.reference.update({"name": student_name})
+
         return redirect(
             url_for("students")
         )
@@ -3018,6 +3023,11 @@ def update_teacher(teacher_id):
                 salary,
 
         })
+
+        for user_doc in get_portfolio_docs("users"):
+            user_data = user_doc.to_dict() or {}
+            if user_data.get("teacher_id") == teacher_id:
+                user_doc.reference.update({"name": teacher_name})
 
         return redirect(
             url_for("teachers")
