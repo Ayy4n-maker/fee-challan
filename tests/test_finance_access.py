@@ -2,7 +2,7 @@ import unittest
 
 from flask import session
 
-from app import app, safe_money
+from app import app, fee_breakdown, safe_money
 from lms_enterprise import in_portfolio, score_percent
 from backup import _date_match
 
@@ -14,6 +14,27 @@ class FinanceAndAccessTests(unittest.TestCase):
         self.assertEqual(safe_money("not-a-number"), 0.0)
         self.assertEqual(safe_money("nan"), 0.0)
         self.assertEqual(safe_money("inf"), 0.0)
+
+    def test_legacy_bulk_fee_breakdown_does_not_double_count(self):
+        self.assertEqual(
+            fee_breakdown({
+                "other_fee": 175,
+                "annual_fee": 100,
+                "stationery_fee": 50,
+            }),
+            (25.0, 100.0, 50.0),
+        )
+
+    def test_new_fee_breakdown_keeps_each_component_separate(self):
+        self.assertEqual(
+            fee_breakdown({
+                "other_fee": 25,
+                "annual_fee": 100,
+                "stationery_fee": 50,
+                "fee_breakdown_version": 2,
+            }),
+            (25.0, 100.0, 50.0),
+        )
 
     def test_monthly_fee_filter_includes_year(self):
         self.assertTrue(_date_match({"fee_month": "January 2026"}, 1, 2026))
