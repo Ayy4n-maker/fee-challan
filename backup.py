@@ -130,6 +130,10 @@ def _fee_payment_rows(records):
     for index, row in enumerate(records, start=1):
         student_id = row.get("student_display_id") or row.get("student_id") or ""
         admission_fee, annual_fee, stationery_fee, other_fee = _fee_parts(row)
+        status = str(row.get("status", "UNPAID")).upper()
+        amount_received = _money(row, "amount_received", "amount_paid")
+        if status == "PAID" and not amount_received:
+            amount_received = _money(row, "total_payable", "total_amount")
         payment = {
             "student_display_id": student_id,
             "student_name": row.get("student_name", ""),
@@ -144,8 +148,8 @@ def _fee_payment_rows(records):
             "other_fee": other_fee,
             "discount": _money(row, "discount"),
             "total_payable": _money(row, "total_payable", "total_amount"),
-            "amount_received": _money(row, "amount_received", "amount_paid"),
-            "status": str(row.get("status", "UNPAID")).upper(),
+            "amount_received": amount_received,
+            "status": status,
             "due_date": row.get("due_date", ""),
             "payment_date": row.get("payment_date", ""),
         }
