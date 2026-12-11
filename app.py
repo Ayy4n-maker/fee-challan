@@ -192,6 +192,9 @@ def get_user_by_credentials(username, password, role):
 
             u = d.to_dict() or {}
 
+            if u.get("is_active") is False:
+                continue
+
             if u.get("username", "").strip().lower() != uname:
                 continue
 
@@ -1519,6 +1522,11 @@ def delete_student(student_id):
 
             payment.reference.delete()
 
+    # Remove the linked login so a deleted student cannot keep authenticating.
+    for user_doc in get_portfolio_docs("users"):
+        if (user_doc.to_dict() or {}).get("student_id") == student_id:
+            user_doc.reference.delete()
+
     ref.delete()
 
     return redirect(
@@ -1542,6 +1550,11 @@ def delete_all_students():
     students_docs = get_portfolio_docs(
         "students"
     )
+
+    student_ids = {student_doc.id for student_doc in students_docs}
+    for user_doc in get_portfolio_docs("users"):
+        if (user_doc.to_dict() or {}).get("student_id") in student_ids:
+            user_doc.reference.delete()
 
     for student_doc in students_docs:
 
