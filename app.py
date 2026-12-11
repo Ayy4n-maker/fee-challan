@@ -93,7 +93,7 @@ def doc_to_dict(doc, default_index=1):
 
     try:
         serial = int(serial)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         serial = default_index
 
     d["serial_id"] = serial
@@ -211,7 +211,7 @@ def get_user_by_credentials(username, password, role):
             if u.get("is_active") is False:
                 continue
 
-            if u.get("username", "").strip().lower() != uname:
+            if str(u.get("username") or "").strip().lower() != uname:
                 continue
 
             stored_password = u.get("password") or ""
@@ -778,9 +778,8 @@ def register():
 
                 u_name = (
                     (u.to_dict() or {})
-                    .get("username", "")
-                    .strip()
-                    .lower()
+                    .get("username") or ""
+                ).strip().lower()
                 )
 
                 if u_name:
@@ -1241,7 +1240,8 @@ def add_student():
 
                 except (
                     ValueError,
-                    TypeError
+                    TypeError,
+                    OverflowError
                 ):
 
                     pass
