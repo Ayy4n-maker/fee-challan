@@ -235,6 +235,20 @@ def feature(feature):
             rows = [r for r in rows if str(r.get("recipient", "")).strip().lower() in allowed_recipients]
         elif feature == "achievements":
             rows = [r for r in rows if r.get("student_id") == sid]
+        elif feature == "quizzes":
+            rows = [
+                r for r in rows
+                if (r.get("student_id") == sid)
+                or (r.get("class_id") and r.get("class_id") == class_id)
+                or (not r.get("student_id") and not r.get("class_id"))
+            ]
+        elif feature == "library":
+            rows = [
+                r for r in rows
+                if (r.get("student_id") == sid)
+                or (r.get("class_id") and r.get("class_id") == class_id)
+                or (not r.get("student_id") and not r.get("class_id"))
+            ]
 
     return render_template("lms_plus.html", mode="feature", feature=feature,
                            feature_title=allowed[feature], features=FEATURES,
