@@ -610,11 +610,10 @@ def update_staff_credentials():
         ""
     ).strip()
 
-    if not new_staff_username:
-
-        return redirect(
-            url_for("admin")
-        )
+    if not new_staff_username or len(new_staff_username) > 150:
+        return redirect(url_for("admin"))
+    if new_staff_password and new_staff_password != "********" and not 8 <= len(new_staff_password) <= 128:
+        return redirect(url_for("admin"))
 
     db = get_firestore_db()
     pid = get_current_portfolio_id()
@@ -749,7 +748,6 @@ def register():
         }
 
         if not admin_username or not admin_password:
-
             return render_template(
                 "register.html",
                 error="Admin username and password are required.",
@@ -757,10 +755,21 @@ def register():
             )
 
         if not staff_username or not staff_password:
-
             return render_template(
                 "register.html",
                 error="Staff username and password are required.",
+                form_data=form_data
+            )
+
+        if (
+            len(admin_username) > 150
+            or len(staff_username) > 150
+            or not 8 <= len(admin_password) <= 128
+            or not 8 <= len(staff_password) <= 128
+        ):
+            return render_template(
+                "register.html",
+                error="Usernames must be at most 150 characters and passwords must be 8–128 characters.",
                 form_data=form_data
             )
 
