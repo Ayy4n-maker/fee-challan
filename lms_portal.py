@@ -384,53 +384,16 @@ def student_fees():
 def student_profile():
     return render_template("student_section.html", section_title="My Profile", description="Your student information.", rows=[_student_record() or {}], collection="profile", student=_student_record() or {})
 
-@lms_bp.route("/admin/student-account/<student_id>", methods=["GET","POST"])
+@lms_bp.route("/admin/student-account/<student_id>", methods=["GET", "POST"])
 def student_account(student_id):
+    """Retire the old manual username/password form.
+
+    New student logins are generated together with the student record. Existing
+    credentials can be reset from the Admin Manage Accounts page.
+    """
     if session.get("admin_logged_in") is not True:
         return redirect(url_for("admin_login"))
-    db = get_firestore_db()
-    ref = db.collection("students").document(student_id)
-    doc = ref.get()
-    if not doc.exists or not _in_portfolio(doc.to_dict() or {}):
-        return "Student not found",404
-    student = doc.to_dict() or {}
-    serial = student.get("serial_id")
-    try:
-        display_id = "%03d" % int(serial)
-    except (TypeError, ValueError, OverflowError):
-        display_id = student_id[:8].upper()
-    if request.method == "POST":
-        username = request.form.get("username","").strip().lower()
-        password = request.form.get("password","").strip()
-        if not username or not password:
-            return render_template("student_account.html", student=student, display_id=display_id, error="Username and password are required.")
-        if len(username) > 150 or len(password) < 8 or len(password) > 128:
-            return render_template("student_account.html", student=student, display_id=display_id, error="Use a username up to 150 characters and a password between 8 and 128 characters.")
-        existing = db.collection("users").get()
-        users = [
-            user_doc for user_doc in db.collection("users").where("student_id","==",student_id).get()
-            if _in_portfolio(user_doc.to_dict() or {})
-            and (user_doc.to_dict() or {}).get("role") == "student"
-        ]
-        if len(users) > 1:
-            return "Multiple student accounts are linked to this record. Contact the system administrator.", 409
-        current_account_id = users[0].id if users else None
-        for udoc in existing:
-            udata = udoc.to_dict() or {}
-            if str(udata.get("username", "")).strip().lower() == username and udoc.id != current_account_id:
-                return render_template("student_account.html", student=student, display_id=display_id, error="That username is already in use across IESC accounts.")
-        account = {"username":username,"name":student.get("student_name", student.get("name", username)),"password":generate_password_hash(password),"role":"student","student_id":student_id,"portfolio_id":student.get("portfolio_id",_portfolio_id()),"school_name":session.get("school_name","Irshad Educational Academy"),"is_active":True,"updated_at":date.today().isoformat()}
-        if users: users[0].reference.update(account)
-        else: db.collection("users").add(account)
-        return redirect(url_for("admin"))
-    existing = [
-        user_doc for user_doc in db.collection("users").where("student_id","==",student_id).get()
-        if _in_portfolio(user_doc.to_dict() or {})
-        and (user_doc.to_dict() or {}).get("role") == "student"
-    ]
-    current_username = (existing[0].to_dict() or {}).get("username","") if existing else ""
-    return render_template("student_account.html", student=student, display_id=display_id, current_username=current_username)
-
+    return redirect(url_for("lms.lms_accounts"))
 
 # ----------------------------------------------------------
 # Academic workspace: create and review LMS records.
