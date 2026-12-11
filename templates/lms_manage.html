@@ -4,7 +4,7 @@
     <script defer src="{{ url_for('static', filename='iesc-ui.js') }}"></script>
 </head>
 <body class="iesc-app"><div class="iesc-shell">
-<aside class="iesc-sidebar"><div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>{{ 'Admin Portal' if is_admin else 'Staff Portal' }}</span></div></div>
+<aside class="iesc-sidebar"><div class="iesc-brand"><img src="{{ url_for('static', filename='logo.png') }}"><div><strong>IESC LMS</strong><span>{{ 'Admin Portal' if is_admin else 'Faculty Portal' }}</span></div></div>
 <nav class="iesc-nav"><div class="iesc-nav-label">Workspace</div><a href="{{ '/admin-lms' if is_admin else '/staff-lms' }}">🏠 <span>Dashboard</span></a>{% if not is_admin %}<a href="/faculty/classes">🎓 <span>My Classes</span></a>{% endif %}
 {% if is_admin %}<a href="/lms/manage/subjects">📚 <span>Subjects</span></a>{% endif %}
 <a href="/lms/manage/assignments">📝 <span>Assignments</span></a><a href="/lms/manage/attendance">📅 <span>Attendance</span></a><a href="/lms/manage/results">📊 <span>Results</span></a><a href="/lms/manage/materials">📖 <span>Materials</span></a><a href="/lms/manage/announcements">📢 <span>Announcements</span></a>
