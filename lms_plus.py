@@ -284,7 +284,7 @@ def _analytics():
                     marks.append((mark / maximum) * 100)
             except (TypeError, ValueError, OverflowError):
                 continue
-        present = sum(1 for a in aa if str(a.get("status","")).upper() in ("PRESENT","P","1","TRUE"))
+        present = sum(1 for a in aa if str(a.get("status","")).upper() in ("PRESENT","P","1","TRUE","LATE"))
         ar = round(present / len(aa) * 100) if aa else 0
         avg = round(sum(marks) / len(marks), 1) if marks else 0
         out.append({
